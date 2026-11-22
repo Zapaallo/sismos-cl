@@ -1,0 +1,57 @@
+{
+  "eventDir" : "/events/PHEB/2026/07/17/26198000/1/WEPA40/",
+  "thisDocGenerated" : "Fri Jul 17 14:55:32 UTC 2026",
+  "thisDoc" : "/tsunami_ops_data/web/htdocs/events/json/PHEBWEPA40.json",
+  "TWCID" : "PHEB",
+  "WMOID" : "WEPA40",
+  "eventMagnitude" : 7.4,
+  "eventMagnitudeType" : "Mwp",
+  "eventDepth" : 10,
+  "eventDepthType" : "kilometers",
+  "eventLat" : 14.445,
+  "eventLon" : -93.047,
+  "originTime" : "2026-07-17T14:48:40Z",
+  "bulletinIssueTime" : "2026-07-17T14:55:22Z",
+  "quakeLocation" : "NEAR THE COAST OF CHIAPAS  MEXICO",
+  "issueYear" : "2026",
+  "issueMonth" : "07",
+  "issueDay" : "17",
+  "twcEventID" : "26198000",
+  "bulletinNr" : "1",
+  "rootURL" : "/events/",
+   "alerts" : {"areaList":[[{"twc":"PHEB","zone":"Guatemala","productDef":"Potential Threat","WMOID":"WEPA40","lon":-90.5,"recommendedActions":" ","category":"Potential Threat","lat":14.633333206176758,"headLine":" &lt;![CDATA[ ...PTWC TSUNAMI THREAT MESSAGE... ]]&gt; "},{"twc":"PHEB","zone":"Mexico","productDef":"Potential Threat","WMOID":"WEPA40","lon":-99.36666870117188,"recommendedActions":" ","category":"Potential Threat","lat":19.049999237060547,"headLine":" &lt;![CDATA[ ...PTWC TSUNAMI THREAT MESSAGE... ]]&gt; "}]]},
+   "segments" : [ 
+  
+    {
+       "id" : 1, 
+       "category" : "Potential Threat", 
+       "NWSZones" : "", 
+
+       "headline" : " &lt;![CDATA[ ...PTWC TSUNAMI THREAT MESSAGE... ]]&gt; ",
+
+
+       "bkp_start_location" : "","bkp_start_lat" : 0.0,
+
+          "bkp_start_lon" : 0.0,
+"bkp_end_location" : "","bkp_end_lat" : 0.0,
+
+          "bkp_end_lon" : 0.0,
+"recommendedActions" : " ",
+       "productDefinition" : "" } 
+   ], 
+  "actions" : [ 
+  
+    {
+       "otherCenterActions" : "N/A", 
+       "nextActions" : " N/A " } 
+   ], 
+  
+ "breakpointZones" : [ 
+ ], 
+ "breakpointLocations" : [ 
+ ] 
+ }
+
+  
+
+

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="rss.xsl" type="text/xsl" ?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+      <title>Sistema de Alerta Temprana</title>
+      <link>https://archivos.meteochile.gob.cl/portaldmc/rss/rss.php</link>
+      <language>es-CL</language>
+      <copyright>public domain</copyright>
+      <pubDate>Sun, 22 Nov 2026 15:45:02 -0300</pubDate>
+      <description>Avisos, Alertas y Alarmas publicados por la Dirección Meteorológica de Chile</description>
+      <atom:link href="https://archivos.meteochile.gob.cl/portaldmc/rss/rss.php" rel="self" type="application/rss+xml" />
+      <generator>SIDAT (appweb)</generator>
+      <item>
+         <title>Aviso A642/2026: Viento Normal a Moderado en zonas de la región de Magallanes</title>
+         <link>https://archivos.meteochile.gob.cl/portaldmc/rss/meteochile_A642_2026_cap.xml</link>
+         <pubDate>Sun, 22 Nov 2026 15:38:11 -0300</pubDate>
+         <category>Aviso</category>
+         <author>meteochile@meteochile.cl (DMC)</author>
+         <description>Viento Normal a Moderado en zonas de la región de Magallanes desde la tarde del miércoles 25 de noviembre del 2026 hasta la mañana del jueves 26 de noviembre del 2026. Afecta a: Magallanes (Cordillera Austral Sur, Insular Central, Pampa Patagonica Norte, Pampa Patagonica Sur)</description>
+         <guid>https://archivos.meteochile.gob.cl/portaldmc/AAA/doc/evento_A642_2026.php</guid>
+      </item>
+      <item>
+         <title>Aviso A643/2026: Precipitaciones Normales a Moderadas en zonas de la región de Magallanes</title>
+         <link>https://archivos.meteochile.gob.cl/portaldmc/rss/meteochile_A643_2026_cap.xml</link>
+         <pubDate>Sun, 22 Nov 2026 15:39:19 -0300</pubDate>
+         <category>Aviso</category>
+         <author>meteochile@meteochile.cl (DMC)</author>
+         <description>Precipitaciones Normales a Moderadas en zonas de la región de Magallanes desde la mañana del miércoles 25 de noviembre del 2026 hasta la mañana del jueves 26 de noviembre del 2026. Afecta a: Magallanes (Cordillera Austral Norte, Pampa Patagonica Norte)</description>
+         <guid>https://archivos.meteochile.gob.cl/portaldmc/AAA/doc/evento_A643_2026.php</guid>
+      </item>
+      <item>
+         <title>Aviso A640/2026: Altas Temperaturas en zonas de las regiones de La Araucanía y Los Ríos</title>
+         <link>https://archivos.meteochile.gob.cl/portaldmc/rss/meteochile_A640_2026_cap.xml</link>
+         <pubDate>Sun, 22 Nov 2026 13:45:32 -0300</pubDate>
+         <category>Aviso</category>
+         <author>meteochile@meteochile.cl (DMC)</author>
+         <description>Altas Temperaturas en zonas de las regiones de La Araucanía y Los Ríos Este evento también afectará la comuna de Valdivia desde la mañana del jueves 26 de noviembre del 2026 hasta la tarde del viernes 27 de noviembre del 2026. Afecta a: La Araucanía (Valle, Precordillera), Los Ríos (Litoral)</description>
+         <guid>https://archivos.meteochile.gob.cl/portaldmc/AAA/doc/evento_A640_2026.php</guid>
+      </item>
+</channel>
+</rss>

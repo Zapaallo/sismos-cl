@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PHEB-1-26145000</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2026-05-25T21:59:53-00:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <source>PTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <incidents>26145000</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Information</event>
+    <responseType>None</responseType>
+    <urgency>Unknown</urgency>
+    <severity>Minor</severity>
+    <certainty>Unlikely</certainty>
+    <expires>2026-05-25T22:59:53-00:00</expires>
+    <senderName>NWS PACIFIC TSUNAMI WARNING CENTER HONOLULU HI</senderName>
+    <headline>PTWC TSUNAMI INFORMATION STATEMENT</headline>
+    <description>PTWC TSUNAMI INFORMATION STATEMENT - Event details: Preliminary magnitude 6.8 (Mwp) earthquake / Lat: -22.530, Lon: -69.030 at 2026-05-25T21:52:17Z </description>
+    <instruction>  N/A </instruction>
+    <web>http://www.tsunami.gov/events/PHEB/2026/05/25/26145000/1/WEPA42/WEPA42.txt</web>
+    <parameter>
+      <valueName>EventLocationName</valueName>
+      <value>NORTHERN CHILE</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitude</valueName>
+      <value>6.8</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitudeType</valueName>
+      <value>Mwp</value>
+    </parameter>
+    <parameter>
+      <valueName>EventOriginTime</valueName>
+      <value>2026-05-25T21:52:17-00:00</value>
+    </parameter>
+    <parameter>
+      <valueName>EventDepth</valueName>
+      <value>152 kilometers</value>
+    </parameter>
+    <parameter>
+      <valueName>EventLatLon</valueName>
+      <value>-22.530,-69.030 0.000</value>
+    </parameter>
+    <parameter>
+      <valueName>WEPA42</valueName>
+      <value>Tsunami information Bulletin issued by PTWC to its U.S. and international AOR for large earthquakes in the Pacific Basin that are evaluated not to have destructive teletsunamigenic potential, or for large earthquakes with tsunamigenic potential located in the Pacific region but outside the Pacific Basin.</value>
+    </parameter>
+    <parameter>
+      <valueName>EAS-ORG</valueName>
+      <value>WXR</value>
+    </parameter>
+    <resource>
+      <resourceDesc>Energy Map</resourceDesc>
+      <mimeType>image/jpeg</mimeType>
+      <uri>http://www.tsunami.gov/events/PHEB/2026/05/25/26145000/1/WEPA42/ </uri>
+    </resource>
+    <resource>
+      <resourceDesc>Event Data as a JSON document</resourceDesc>
+      <mimeType>application/json</mimeType>
+      <uri>http://www.tsunami.gov/events/PHEB/2026/05/25/26145000/1/WEPA42/PHEB.json</uri>
+    </resource>
+    <area>
+      <areaDesc>NORTHERN CHILE</areaDesc>
+      <circle>-22.53,-69.03 0.0</circle>
+    </area>
+  </info>
+</alert>

@@ -1,0 +1,40 @@
+<?xml-stylesheet href="https://archivos.meteochile.gob.cl/portaldmc/rss/meteochile.xsl" type="text/xsl" ?>
+<alert xmlns = "urn:oasis:names:tc:emergency:cap:1.2">
+   <identifier>urn:oid:2.49.0.0.152.0.2026.11.22.18.38.11</identifier>
+   <sender>meteochile@meteochile.cl</sender>
+   <sent>2026-11-22T15:43:06-03:00</sent>
+   <status>Actual</status>
+   <msgType>Alert</msgType>
+   <scope>Public</scope>
+   <info>
+      <language>es-CL</language>
+      <category>Met</category>
+      <event>Viento Moderado</event>
+      <urgency>Future</urgency>
+      <severity>Minor</severity>
+      <certainty>Likely</certainty>
+      <eventCode>
+         <valueName>OET:v1.2</valueName>
+         <value>OET-218</value>
+      </eventCode>
+      <onset>2026-11-25T12:00:00-03:00</onset>
+      <expires>2026-11-26T12:00:00-03:00</expires>
+      <senderName>Dirección Meteorológica de Chile</senderName>
+      <headline>Viento Normal a Moderado en zonas de la región de Magallanes</headline>
+      <description>Viento Normal a Moderado en zonas de la región de Magallanes</description>
+      <web>https://archivos.meteochile.gob.cl/portaldmc/AAA/doc/evento_A642_2026.php</web>
+      <area>
+         <areaDesc>Magallanes: Cordillera Austral Sur</areaDesc>
+         <polygon>-52.371637,-72.545638 -52.371489,-72.547935 -52.405408,-72.703479 -52.488837,-72.908630 -52.576843,-72.856739 -52.600861,-72.700604 -52.648871,-72.653417 -52.626972,-72.551058 -52.680537,-72.429522 -52.587453,-72.322181 -52.622555,-72.276736 -52.630369,-72.224714 -52.551785,-72.217133 -52.548159,-72.122247 -52.512777,-72.120681 -52.503930,-72.193756 -52.412787,-72.216684 -52.395270,-72.163631 -52.386376,-72.312464 -52.371637,-72.545638</polygon>
+      </area>
+      <area>
+         <areaDesc>Magallanes: Insular Central</areaDesc>
+      </area>
+      <area>
+         <areaDesc>Magallanes: Pampa Patagonica Norte</areaDesc>
+      </area>
+      <area>
+         <areaDesc>Magallanes: Pampa Patagonica Sur</areaDesc>
+      </area>
+   </info>
+</alert>

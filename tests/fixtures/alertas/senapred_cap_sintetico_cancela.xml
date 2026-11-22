@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EJEMPLO SINTÉTICO para pruebas (ver senapred_cap_sintetico_roja.xml). -->
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>SENAPRED-EJEMPLO-0002</identifier>
+  <sender>alertas@senapred.example</sender>
+  <sent>2026-07-05T10:00:00-04:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <references>alertas@senapred.example,SENAPRED-EJEMPLO-0001,2026-02-03T16:45:00-03:00</references>
+  <info>
+    <language>es-CL</language>
+    <category>Geo</category>
+    <event>Tsunami</event>
+    <urgency>Past</urgency>
+    <severity>Minor</severity>
+    <certainty>Observed</certainty>
+    <senderName>SENAPRED</senderName>
+    <headline>Se cancela evacuación preventiva por tsunami en borde costero</headline>
+    <description>SHOA cancela el estado de precaución. Se cancela la evacuación preventiva del borde costero de la Región de Valparaíso y de la Región del Biobío.</description>
+  </info>
+</alert>

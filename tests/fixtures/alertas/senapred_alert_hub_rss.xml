@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="https://cap-sources.s3.amazonaws.com/cl-senapred-es/rss-style.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <atom:link rel="hub" href="//alert-hub.appspot.com" />
+    <atom:link rel="self" href="https://cap-sources.s3.amazonaws.com/cl-senapred-es/rss.xml" type="application/rss+xml" />
+    <title>Últimas alertas de Servicio Nacional de Prevención y Respuesta ante Desastres</title>
+    <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/rss.xml</link>
+    <description>Últimas alertas de Servicio Nacional de Prevención y Respuesta ante Desastres</description>
+    <language>en</language>
+    <copyright>public domain</copyright>
+    <pubDate>Thu, 06 Dec 2018 12:48:39 +0000</pubDate>
+    <lastBuildDate>Thu, 06 Dec 2018 12:48:39 +0000</lastBuildDate>
+    <docs>http://blogs.law.harvard.edu/tech/rss</docs>
+    <image>
+      <title>Últimas alertas de Servicio Nacional de Prevención y Respuesta ante Desastres</title>
+      <url>https://alert-hub.s3.amazonaws.com/images/cl-senapred-es.png</url>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/rss.xml</link>
+    </image>
+    <item>
+      <title>Flood warning for Musanze Northern Province, Rwanda</title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2015-04-03-13-07-14.xml</link>
+      <description>Heavy rains in Musanze Northern Province of Rwanda will lead to flooding, with likely extensive damage to houses and property in an area of 1,000 square kilometers. Rwanda Red Cross estimates that 1,000 households may be affected.</description>
+      <author>ejemplo@example.org (Meteo Rwanda)</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2015.4.3.13.7.14</guid>
+      <pubDate>Fri, 03 Apr 2015 13:07:14 +0000</pubDate>
+    </item>
+    <item>
+      <title>Flood warning for Musanze Northern Province, Rwanda</title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2013-11-22-01-42-03.xml</link>
+      <description>Heavy rains in Musanze Northern Province of Rwanda will lead to flooding, with likely extensive damage to houses and property in an area of 1,000 square kilometers. Rwanda Red Cross estimates that 1,000 households may be affected.</description>
+      <author>ejemplo@example.org (Meteo Rwanda)</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2013.11.22.1.42.3</guid>
+      <pubDate>Fri, 22 Nov 2013 01:42:03 +0000</pubDate>
+    </item>
+    <item>
+      <title>Magnitude 7.8 Rat Islands, Aleutian Islands, Alaska</title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2011-02-05-03-03-09.xml</link>
+      <description>Felt (IV) on Shemya. A local tsunami generated with recorded wave heights (peak-to-trough) of 50 cm at Shemya and 12 cm at Adak.</description>
+      <author>eq_questions@usgs.gov (National Earthquake Information Center (NEIC))</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2011.2.5.3.3.9</guid>
+      <pubDate>Sat, 05 Feb 2011 03:03:09 +0000</pubDate>
+    </item>
+    <item>
+      <title>Mount St Helens Volcano Advisory (aviation color code ORANGE) </title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2011-02-05-02-57-59.xml</link>
+      <description>Current status is Volcano Advisory (Alert Level 2); aviation color code ORANGE: Growth of the new lava dome inside the crater of Mount St. Helens continues, accompanied by low rates of seismicity, low emissions of steam and volcanic gases, and minor production of ash. During such eruptions, changes in the level of activity can occur over days to months. The eruption could intensify suddenly or with little warning and produce explosions that cause hazardous conditions within several miles of the crater and farther downwind. Small lahars could suddenly descend the Toutle River if triggered by heavy rain or by interaction of hot rocks with snow and ice. These lahars pose a negligible hazard below the Sediment Retention Structure (SRS) but could pose a hazard along the river channel upstream.</description>
+      <author>askCVO@usgs.gov (USGS Volcanoes Program)</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2011.2.5.2.57.59</guid>
+      <pubDate>Sat, 05 Feb 2011 02:57:59 +0000</pubDate>
+    </item>
+    <item>
+      <title>Flash flood Warning for South Central San Bernardino, Western Riverside, and North Central San Diego Counties in Southwest California</title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2011-02-02-10-08-30.xml</link>
+      <description>On Tuesday, Aug. 14, 2007 the National Weather Service issued a flash flood warning for south central San Bernardino county and western Riverside county and north central San Diego county in Southwest California.  This warning includes, but is not limited to, the cities of East Hemet, Forest Falls, Idyllwild, Valle Vista, Cherry Valley, Beaumont and Banning.  The warning is effective until 4:30 pm pdt.
+The watersheds recently burned by the Esperanza fire will be particularly susceptible to flash floods and debris flows during the rainstorms.  Communities of Beaumont and Banning, located adjacent to the burned area, includeing Smith canyon and Potrero creek may be affected by these events.  Roads that cross burned drainages are also susceptible to flash flooding and debris flows.  These include, but are not limited to; Beaumont ave., Circle C rd., Castille Cyn rd., Highland Springs ave., Old Banning Idyllwild rd., shirleon dr., Poppet Flats rd., state Highway 243, Cryer drive and Mt. Edna rd.</description>
+      <author>w-nws.webmaster@noaa.gov (NWS San Diego (Southwest California))</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2011.2.2.10.8.30</guid>
+      <pubDate>Wed, 02 Feb 2011 10:08:30 +0000</pubDate>
+    </item>
+    <item>
+      <title>Geomagnetic Storm Alert</title>
+      <link>https://cap-sources.s3.amazonaws.com/cl-senapred-es/2011-02-02-08-37-09.xml</link>
+      <description>The U.S. Geological Survey (USGS) is bracing for the likely arrival of a major geomagnetic storm and possible auroral activity over the next few days. Space Weather sources at NOAA/NASA indicate that a series of major solar flares and a subsequent full-halo coronal mass ejection (CME) was observed at 9:30 a.m. Eastern Time on June 6. The location of the flare and direction of the CME make it a near certainty that the ejected material will reach the Earth within the next 24 hours. Thus, it should produce geomagnetic activity and a resulting aurora that may be visible at mid-latitudes, and could continue for several days. Geomagnetic storms occur when plasma, a hot ionized gas of charged particles produced by eruptions on the Sun, impacts the Earth's magnetic field causing it to fluctuate wildly. These fluctuations cause currents to flow in conductors on the ground and in space. Solar eruptions can produce billions of tons of plasma traveling at speeds in excess of a million miles an hour.</description>
+      <author>geomag@usgs.gov (USGS Geomagnetism Program)</author>
+      <category>Met</category>
+      <guid>urn:oid:2.49.0.1.152.0.2011.2.2.8.37.9</guid>
+      <pubDate>Wed, 02 Feb 2011 08:37:09 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

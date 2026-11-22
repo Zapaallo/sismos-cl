@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PHEB-5-24001001</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-01-01T11:14:46-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <source>PTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <references>ntwc@noaa.gov,PHEB-1-24001001,2024-01-01T07:24:52-00:00 ntwc@noaa.gov,PHEB-2-24001001,2024-01-01T08:09:00-00:00 ntwc@noaa.gov,PHEB-3-24001001,2024-01-01T09:01:15-00:00 ntwc@noaa.gov,PHEB-4-24001001,2024-01-01T09:54:15-00:00</references>
+  <incidents>24001001</incidents>
+</alert>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PHEB-3-26198000</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2026-07-17T16:16:20-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <source>PTWC</source>
+  <scope>Public</scope>
+  <code>IPAWSv1.0</code>
+  <references>ntwc@noaa.gov,PHEB-1-26198000,2026-07-17T14:57:12-00:00 ntwc@noaa.gov,PHEB-2-26198000,2026-07-17T15:36:08-00:00</references>
+  <incidents>26198000</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami 0.3-1 meters</event>
+    <responseType>None</responseType>
+    <urgency>Unknown</urgency>
+    <severity>Unknown</severity>
+    <certainty>Unknown</certainty>
+    <senderName>NWS PACIFIC TSUNAMI WARNING CENTER HONOLULU HI</senderName>
+    <headline>PTWC TSUNAMI THREAT MESSAGE</headline>
+    <description>PTWC TSUNAMI THREAT MESSAGE - Event details: Preliminary magnitude 7.3 (Mwp) earthquake / Lat: 14.400, Lon: -93.000 at 2026-07-17T14:48:42Z </description>
+    <instruction>  N/A </instruction>
+    <web>http://www.tsunami.gov/events/PHEB/2026/07/17/26198000/3/WEPA40/WEPA40.txt</web>
+    <parameter>
+      <valueName>EventLocationName</valueName>
+      <value>NEAR THE COAST OF CHIAPAS  MEXICO</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitude</valueName>
+      <value>7.3</value>
+    </parameter>
+    <parameter>
+      <valueName>EventPreliminaryMagnitudeType</valueName>
+      <value>Mwp</value>
+    </parameter>
+    <parameter>
+      <valueName>EventOriginTime</valueName>
+      <value>2026-07-17T14:48:42-00:00</value>
+    </parameter>
+    <parameter>
+      <valueName>EventDepth</valueName>
+      <value>10 kilometers</value>
+    </parameter>
+    <parameter>
+      <valueName>EventLatLon</valueName>
+      <value>14.400,-93.000 0.000</value>
+    </parameter>
+    <parameter>
+      <valueName>WEPA40</valueName>
+      <value>Tsunami Warning, Watch, and/or Advisory Bulletin issued by Pacific Tsunami Warning Center (PTWC) to its U.S. and international AOR for confirmed or potentially destructive teletsunamis generated anywhere in the Pacific Basin.</value>
+    </parameter>
+    <parameter>
+      <valueName>EAS-ORG</valueName>
+      <value>WXR</value>
+    </parameter>
+    <resource>
+      <resourceDesc>Energy Map</resourceDesc>
+      <mimeType>image/jpeg</mimeType>
+      <uri>http://www.tsunami.gov/events/PHEB/2026/07/17/26198000/3/WEPA40/ </uri>
+    </resource>
+    <resource>
+      <resourceDesc>Event Data as a JSON document</resourceDesc>
+      <mimeType>application/json</mimeType>
+      <uri>http://www.tsunami.gov/events/PHEB/2026/07/17/26198000/3/WEPA40/PHEB.json</uri>
+    </resource>
+    <area>
+      <areaDesc> and MEXICO.</areaDesc>
+    </area>
+  </info>
+</alert>

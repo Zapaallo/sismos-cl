@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EJEMPLO SINTÉTICO para pruebas: SENAPRED no publica hoy CAP públicos.
+     Estructura CAP 1.2 estándar; textos con el estilo de sus comunicados. -->
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>SENAPRED-EJEMPLO-0001</identifier>
+  <sender>alertas@senapred.example</sender>
+  <sent>2026-02-03T16:45:00-03:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <info>
+    <language>es-CL</language>
+    <category>Fire</category>
+    <event>Incendio forestal</event>
+    <urgency>Immediate</urgency>
+    <severity>Severe</severity>
+    <certainty>Observed</certainty>
+    <expires>2026-02-04T16:45:00-03:00</expires>
+    <senderName>Servicio Nacional de Prevención y Respuesta ante Desastres</senderName>
+    <headline>Alerta Roja para las comunas de Ercilla y Collipulli por incendio forestal</headline>
+    <description>Se declara Alerta Roja para las comunas de Ercilla y Collipulli, Región de La Araucanía, por incendio forestal que amenaza a sectores habitados.</description>
+    <instruction>Evacúe el sector Pidima si recibe el mensaje SAE.</instruction>
+    <web>https://senapred.cl/alertas/</web>
+    <area>
+      <areaDesc>Región de La Araucanía, comunas de Ercilla y Collipulli</areaDesc>
+      <geocode><valueName>CUT_comuna</valueName><value>09203</value></geocode>
+    </area>
+  </info>
+</alert>
