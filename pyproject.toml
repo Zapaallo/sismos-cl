@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sismos-cl"
+version = "0.1.0"
+description = "Sismos, tsunamis y alertas de emergencia de Chile: fuentes públicas, correlación, reglas y avisos."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Zapaallo" }]
+keywords = ["sismos", "terremotos", "tsunami", "chile", "csn", "usgs", "alertas"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Natural Language :: Spanish",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+# Sin dependencias de terceros: el transporte HTTP usa urllib de la stdlib.
+# tzdata solo donde el sistema no trae la base de zonas horarias (Windows).
+dependencies = ['tzdata; sys_platform == "win32"']
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["sismos_cl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# RUF001-003: caracteres ambiguos; el código está en español (á, é, ñ, «»).
+# UP017: se prefiere ``timezone.utc``, explícito. UP042: enums ``(str, Enum)`` a propósito.
+ignore = ["RUF001", "RUF002", "RUF003", "UP017", "UP042"]

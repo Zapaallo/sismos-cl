@@ -1,0 +1,37 @@
+"""Contrato de una fuente.
+
+Una fuente consulta un origen público y devuelve reportes de sismos y/o
+alertas normalizados (UTC). No guarda estado de negocio: el motor decide qué
+es nuevo. Sí puede guardar estado de transporte (ETag, Last-Modified).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from sismos_cl.modelos import Alerta, Reporte
+
+
+class FuenteNoDisponible(Exception):
+    """La fuente no respondió o respondió algo que no se pudo leer."""
+
+
+@dataclass
+class Resultado:
+    reportes: list[Reporte] = field(default_factory=list)
+    alertas: list[Alerta] = field(default_factory=list)
+    sin_cambios: bool = False   # respuesta 304 / mismo contenido
+
+
+class Fuente(ABC):
+    nombre: str = "fuente"
+    # Intervalo sugerido entre consultas, en segundos.
+    intervalo_s: float = 60.0
+
+    @abstractmethod
+    def consultar(self, desde: datetime | None = None) -> Resultado:
+        """Consulta el origen. ``desde`` (UTC) pide cubrir al menos desde esa
+        hora si la fuente lo permite (para ponerse al día tras un corte).
+        Lanza ``FuenteNoDisponible`` si falla."""
