@@ -6,9 +6,6 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
-
-from sismos_cl.almacen import Almacen
 from sismos_cl.fuentes.base import Fuente, FuenteNoDisponible, Resultado
 from sismos_cl.modelos import Reporte
 from sismos_cl.reglas import PuntoInteres
@@ -98,13 +95,3 @@ def servidor_con_etag(cuerpo: str, etag: str = '"v1"') -> Callable:
             return Respuesta(304)
         return Respuesta(200, cuerpo.encode("utf-8"), {"etag": etag})
     return responder
-
-
-@pytest.fixture
-def almacen(tmp_path) -> Almacen:
-    return Almacen(tmp_path / "sismos.db")
-
-
-@pytest.fixture
-def reloj() -> Reloj:
-    return Reloj()
