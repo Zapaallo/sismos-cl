@@ -28,7 +28,12 @@ dependencies = ['tzdata; sys_platform == "win32"']
 [project.optional-dependencies]
 # Primer aviso por push (websocket de EMSC, ``EscuchaEMSC``): ``pip install "sismos-cl[tiempo-real]"``.
 tiempo-real = ["websockets>=12"]
-dev = ["pytest>=8", "ruff>=0.6"]
+# Servicio HTTP opcional (API, SSE, webhooks): ``pip install "sismos-cl[servicio]"``.
+servicio = ["fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "fastapi>=0.110", "uvicorn>=0.29"]
+
+[project.scripts]
+sismos-cl = "sismos_cl.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["sismos_cl"]

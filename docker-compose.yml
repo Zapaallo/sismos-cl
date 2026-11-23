@@ -1,0 +1,33 @@
+# Ejemplo genérico. Secretos en un archivo .env junto a este (no se versiona):
+#   SISMOS_TOKEN=...            (sin él: lectura abierta, POST deshabilitado)
+#   SISMOS_WEBHOOKS=https://receptor.example/sismos
+#   SISMOS_WEBHOOK_SECRETO=...
+services:
+  sismos:
+    build: .
+    image: sismos-cl:local
+    restart: unless-stopped
+    # Solo en localhost: publicar hacia afuera a través de un proxy inverso (ver docs/SERVICIO.md).
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      SISMOS_TOKEN: ${SISMOS_TOKEN:-}
+      SISMOS_WEBHOOKS: ${SISMOS_WEBHOOKS:-}
+      SISMOS_WEBHOOK_SECRETO: ${SISMOS_WEBHOOK_SECRETO:-}
+      # SISMOS_PUNTOS: /config/puntos.json
+      # IPs del proxy cuyas cabeceras X-Forwarded-* se aceptan ("*" si el proxy es otro contenedor).
+      SISMOS_PROXIES: ${SISMOS_PROXIES:-127.0.0.1}
+    volumes:
+      - sismos-datos:/datos
+      # - ./puntos.json:/config/puntos.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+
+volumes:
+  sismos-datos:
