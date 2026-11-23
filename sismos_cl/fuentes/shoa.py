@@ -71,7 +71,7 @@ ESTADOS = ("informativo", "precaucion", "alerta", "alarma", "cancelacion")
 CON_AMENAZA = ("precaucion", "alerta", "alarma")
 
 MOTIVO_403 = (
-    "snamchile.cl respondió 403: el sitio del SNAM solo responde desde Chile "
+    "snamchile.cl rechazó la consulta (HTTP 403/405): el sitio del SNAM solo responde desde Chile "
     "(bloqueo geográfico) y su balanceador también puede rechazar clientes "
     "automatizados. Usar una conexión en Chile o la fuente 'ptwc' como respaldo."
 )
@@ -571,7 +571,7 @@ class FuenteShoa(Fuente):
         if r.estado == 304 and self._cache.tiene(self.url_portada):
             filas = self._cache.valor(self.url_portada)
             sin_cambios = True
-        elif r.estado == 403:
+        elif r.estado in (403, 405):
             raise FuenteNoDisponible(MOTIVO_403)
         elif r.estado != 200:
             raise FuenteNoDisponible(f"snamchile.cl respondió {r.estado}")
