@@ -41,6 +41,7 @@ MOTIVO = (
 
 class FuenteShoa(Fuente):
     nombre = FUENTE
+    atribucion = ATRIBUCION
     intervalo_s = 300.0
 
     def __init__(self, cliente: Cliente | None = None, **_opciones):

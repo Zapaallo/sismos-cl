@@ -22,7 +22,51 @@ app = crear_app(Config.desde_entorno(), puntos_provider=mis_puntos, autenticar=m
 
 `crear_app` arma el `Motor` (fuentes por defecto) y lo arranca y detiene con
 la app. También acepta `motor=` ya armado (con `iniciar_motor=False` se llama
-`motor.paso()` a mano, útil en pruebas).
+`motor.paso()` a mano, útil en pruebas). Otras opciones:
+
+- `documentacion=None|True|False`: `/docs`, `/redoc` y `/openapi.json`. Por
+  defecto se publican solo si no hay autenticación (ni `autenticar` ni
+  `SISMOS_TOKEN`); con autenticación quedan ocultas (404) salvo `True`.
+- `acuse_por_usuario=True`: el acuse queda siempre a nombre del usuario
+  autenticado (`str(usuario)`); se ignora `por` del cuerpo.
+
+Las fuentes con hilo propio (el websocket de EMSC, `emsc_ws`) no conectan al
+crearse: arrancan con el motor (`Motor.iniciar`, o en su primera consulta) y
+se detienen con él.
+
+### Montar dentro de otra app FastAPI
+
+Una sub-app montada con `mount()` no ejecuta su propio *lifespan*: la app
+anfitriona debe correr el de sismos-cl con `ciclo_de_vida(app)`, y avisar
+el apagado con `cerrar_streams(app)` para que los streams SSE abiertos no
+retengan al servidor:
+
+```python
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from sismos_cl import Config
+from sismos_cl.servicio import cerrar_streams, ciclo_de_vida, crear_app
+
+sismos = crear_app(Config.desde_entorno(), autenticar=mi_autenticador, acuse_por_usuario=True)
+
+@asynccontextmanager
+async def lifespan(anfitriona: FastAPI):
+    async with ciclo_de_vida(sismos):     # motor, webhooks, SSE y salud
+        yield
+
+anfitriona = FastAPI(lifespan=lifespan)
+anfitriona.mount("/sismos", sismos)
+```
+
+- `ciclo_de_vida(app)` es un *context manager* asíncrono e idempotente (si
+  la app ya lo inició, no hace nada).
+- `cerrar_streams(app)` es seguro desde cualquier hilo. Con uvicorn,
+  llamarlo desde `handle_exit` de una subclase de `uvicorn.Server` (como hace
+  `sismos-cl servir`); si no, uvicorn espera a que los streams terminen solos
+  hasta agotar `timeout_graceful_shutdown`.
+- La autenticación no depende de la ruta de montaje (`root_path`).
+- El estado queda en `app.state`: `motor`, `registro`, `webhooks`,
+  `difusor`, `puente`, `salud` (función) y `ciclo_de_vida`.
 
 > El servicio no reemplaza los canales oficiales: en Chile el SHOA declara la
 > amenaza de tsunami y SENAPRED ordena las evacuaciones.
@@ -84,7 +128,7 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
 | Método y ruta | Parámetros | Respuesta |
 |---|---|---|
 | `GET /salud` | — | Estado del servicio y de cada fuente. Siempre abierto y siempre 200 mientras el proceso vive. |
-| `GET /eventos` | `horas` (24), `min_magnitud`, `limite` (100, máx. 500), `cursor` | `{"eventos": [...], "siguiente": "<cursor>" \| null}` |
+| `GET /eventos` | `horas` (24), `min_magnitud`, `bbox` (`lat_min,lat_max,lng_min,lng_max`), `limite` (100, máx. 500), `cursor` | `{"eventos": [...], "siguiente": "<cursor>" \| null}` |
 | `GET /eventos/{id}` | — | El evento con `reportes` (uno por fuente) y `avisos`. 404 si no existe. |
 | `GET /avisos` | `desde_id`, `limite` (100, máx. 500), `sin_acusar` | `{"avisos": [...], "ultimo_id": N}` |
 | `POST /avisos/{id}/acuse` | cuerpo `{"por": "nombre"}` (opcional) | 200 `{"id", "acusado": true, "acusado_por", "acusado_en"}`; 404 no existe; 409 ya acusado (se conserva el primer acuse) |
@@ -93,8 +137,12 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
 
 - **`/eventos`**: del más reciente al más antiguo, sin los eventos absorbidos
   por otro al reagrupar. `min_magnitud` compara con la magnitud **máxima**
-  entre fuentes. `cursor` es opaco: se pasa el `siguiente` de la página
-  anterior (con los mismos `horas` y `min_magnitud`). Cada evento trae su
+  entre fuentes. `bbox` filtra por el epicentro mostrado (mismo orden que
+  `SISMOS_REGION_BBOX`; no cruza el antimeridiano; inválido → 400). `cursor`
+  es opaco: se pasa el `siguiente` de la página anterior (con los mismos
+  `horas`, `min_magnitud` y `bbox`). Para no guardar siquiera lo de fuera de
+  una zona, ver `SISMOS_REGION_GUARDADO` en la configuración de la librería
+  (por defecto se guarda todo). Cada evento trae su
   último aviso en `aviso` (o `null`).
 - **`/avisos`**: sin `desde_id`, los `limite` más recientes (del más nuevo al
   más antiguo); con `desde_id`, los posteriores en orden creciente (para
@@ -108,7 +156,11 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
   en la URL, *query strings*, segmentos de ruta con pinta de clave, valores de
   `SISMOS_TOKEN`/`SISMOS_WEBHOOK_SECRETO`/`SISMOS_FIRMS_MAP_KEY`). Nunca
   incluye tokens ni secretos. `motor_activo` indica si el hilo del motor vive
-  (lo usa el `HEALTHCHECK` de Docker).
+  (lo usa el `HEALTHCHECK` de Docker). `atribuciones` lista, sin repetir, el
+  texto que se debe citar por cada fuente activa
+  (`[{"fuentes": ["emsc", "emsc_ws"], "atribucion": "..."}]`), para el pie de
+  una UI; lo mismo da `motor.atribuciones()` o
+  `sismos_cl.fuentes.atribuciones(fuentes)`.
 
 Campos de un aviso: `id`, `evento`, `tipo` (`nuevo`, `actualizacion`,
 `aviso_omitido`, `cancelacion`, más los que agregue la librería), `motivo`,

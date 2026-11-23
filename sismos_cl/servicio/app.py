@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import inspect
 import logging
+import math
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -59,6 +60,50 @@ def _digest(texto: str) -> bytes:
     return hashlib.sha256(texto.encode("utf-8")).digest()
 
 
+def leer_bbox(texto: str) -> tuple[float, float, float, float]:
+    """``"lat_min,lat_max,lng_min,lng_max"`` (mismo orden que ``SISMOS_REGION_BBOX``)."""
+    try:
+        partes = tuple(float(p) for p in texto.split(","))
+    except ValueError:
+        raise ValueError("bbox: se esperan 4 números lat_min,lat_max,lng_min,lng_max") from None
+    if len(partes) != 4 or not all(math.isfinite(p) for p in partes):
+        raise ValueError("bbox: se esperan 4 números lat_min,lat_max,lng_min,lng_max")
+    lat_min, lat_max, lng_min, lng_max = partes
+    if not (-90 <= lat_min <= lat_max <= 90 and -180 <= lng_min <= lng_max <= 180):
+        raise ValueError("bbox fuera de rango o invertido")
+    return lat_min, lat_max, lng_min, lng_max
+
+
+def ciclo_de_vida(app: FastAPI):
+    """Context manager asíncrono que arranca y detiene lo que la app necesita
+    (motor, webhooks, difusor SSE, tareas de salud). Sirve para montar la app
+    dentro de otra: el *lifespan* de una sub-app montada no corre solo.
+
+    Ejemplo::
+
+        sismos = crear_app(config)
+
+        @asynccontextmanager
+        async def lifespan(anfitriona):
+            async with ciclo_de_vida(sismos):
+                yield
+
+        anfitriona = FastAPI(lifespan=lifespan)
+        anfitriona.mount("/sismos", sismos)
+
+    Es idempotente: si el lifespan propio ya lo inició, no hace nada.
+    """
+    return app.state.ciclo_de_vida(app)
+
+
+def cerrar_streams(app: FastAPI) -> None:
+    """Cierra los streams SSE abiertos (cada cliente recibe ``desconectado``
+    con motivo ``apagado``). Llamar al recibir la señal de apagado, antes de
+    que el servidor espere a las conexiones abiertas. Seguro desde cualquier
+    hilo."""
+    app.state.difusor.cerrar_desde_hilo()
+
+
 class Acuse(BaseModel):
     por: str | None = Field(default=None, max_length=200)
 
@@ -74,6 +119,8 @@ def crear_app(
     iniciar_motor: bool = True,
     enviar_webhook: Enviador | None = None,
     reloj: Callable[[], datetime] = _ahora,
+    documentacion: bool | None = None,
+    acuse_por_usuario: bool = False,
 ) -> FastAPI:
     """App FastAPI lista para ``uvicorn``.
 
@@ -83,6 +130,14 @@ def crear_app(
     - ``autenticar``: ``(request) -> usuario | None``. Reemplaza al token
       estático; ``None`` = 401. Aplica a todo salvo ``/salud``.
     - ``ajustes``: por defecto ``AjustesServicio.desde_entorno()``.
+    - ``documentacion``: publica ``/docs``, ``/redoc`` y ``/openapi.json``. Por
+      defecto (``None``) solo si no hay autenticación configurada (ni
+      ``autenticar`` ni token): con autenticación se ocultan.
+    - ``acuse_por_usuario``: el acuse queda a nombre del usuario autenticado
+      (``str(usuario)``) y se ignora ``por`` del cuerpo. Útil con ``autenticar``.
+
+    Para montarla dentro de otra app FastAPI (cuyo *lifespan* no corre el de
+    esta), ver ``ciclo_de_vida`` y ``cerrar_streams``.
     """
     config = config or Config.desde_entorno()
     ajustes = ajustes or AjustesServicio.desde_entorno()
@@ -132,6 +187,7 @@ def crear_app(
             "fuentes": fuentes_salud,
             "webhooks": webhooks.resumen() if webhooks.activa else None,
             "clientes_sse": difusor.clientes,
+            "atribuciones": motor.atribuciones(),
         })
 
     def firma_salud(s: dict) -> tuple:
@@ -158,8 +214,14 @@ def crear_app(
                 logger.exception("sismos: falló la revisión de salud del servicio")
             await asyncio.sleep(ajustes.salud_cada_s)
 
+    corriendo = {"activo": False}
+
     @asynccontextmanager
-    async def ciclo(_app: FastAPI):
+    async def ciclo(_app: FastAPI | None = None):
+        if corriendo["activo"]:   # ya lo inició otro (lifespan propio o el de la app anfitriona)
+            yield
+            return
+        corriendo["activo"] = True
         difusor.vincular(asyncio.get_running_loop(), puente.cursor_actual())
         webhooks.iniciar()
         if iniciar_motor:
@@ -176,9 +238,15 @@ def crear_app(
                 await asyncio.to_thread(motor.detener, DETENER_MOTOR_S)
             await asyncio.to_thread(webhooks.detener, DETENER_WEBHOOKS_S)
             difusor.desvincular()
+            corriendo["activo"] = False
 
+    if documentacion is None:
+        documentacion = autenticar is None and not ajustes.token
+    rutas_doc = {} if documentacion else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title="sismos-cl", version=__version__, lifespan=ciclo,
-                  description="Sismos, tsunamis y alertas de Chile. No reemplaza los canales oficiales.")
+                  description="Sismos, tsunamis y alertas de Chile. No reemplaza los canales oficiales.",
+                  **rutas_doc)
+    app.state.ciclo_de_vida = ciclo
     app.state.motor = motor
     app.state.registro = registro
     app.state.webhooks = webhooks
@@ -240,13 +308,15 @@ def crear_app(
 
     @app.get("/eventos", dependencies=[Depends(lector)])
     def get_eventos(horas: float = Query(24, gt=0, le=24 * 800), min_magnitud: float | None = None,
-                    limite: int = Query(100, ge=1, le=500), cursor: str | None = None) -> dict:
+                    limite: int = Query(100, ge=1, le=500), cursor: str | None = None,
+                    bbox: str | None = Query(None, max_length=100)) -> dict:
         try:
             pos = decodificar_cursor(cursor) if cursor else None
+            caja = leer_bbox(bbox) if bbox else None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         eventos, siguiente = almacen.listar_eventos(reloj() - timedelta(hours=horas), min_magnitud=min_magnitud,
-                                                    limite=limite, cursor=pos)
+                                                    limite=limite, cursor=pos, bbox=caja)
         return a_plano({"eventos": eventos, "siguiente": codificar_cursor(siguiente)})
 
     @app.get("/eventos/{evento_id}", dependencies=[Depends(lector)])
@@ -270,7 +340,8 @@ def crear_app(
     @app.post("/avisos/{aviso_id}/acuse")
     def post_acuse(aviso_id: int = Path(ge=1, le=ENTERO_MAX), cuerpo: Acuse | None = None,
                    usuario: Any = Depends(escritor)) -> dict:  # noqa: B008 (closure: no sirve Annotated)
-        por = (cuerpo.por if cuerpo and cuerpo.por else None) or str(usuario)
+        pedido = None if acuse_por_usuario else (cuerpo.por if cuerpo else None)
+        por = pedido or str(usuario)
         if almacen.acusar_aviso(aviso_id, por, reloj()):
             aviso = almacen.aviso(aviso_id) or {}
             return {"id": aviso_id, "acusado": True, "acusado_por": aviso.get("acusado_por"),

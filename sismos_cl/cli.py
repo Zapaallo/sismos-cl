@@ -86,7 +86,7 @@ def cmd_servir(args) -> int:
     try:
         import uvicorn
 
-        from sismos_cl.servicio.app import crear_app
+        from sismos_cl.servicio.app import cerrar_streams, crear_app
     except ImportError:
         print('Falta el extra "servicio": pip install "sismos-cl[servicio]"', file=sys.stderr)
         return 2
@@ -105,7 +105,7 @@ def cmd_servir(args) -> int:
         uvicorn espera a que terminen y el apagado agota su plazo)."""
 
         def handle_exit(self, sig, frame) -> None:
-            app.state.difusor.cerrar_desde_hilo()
+            cerrar_streams(app)
             super().handle_exit(sig, frame)
 
     logging.getLogger("uvicorn.access").addFilter(FiltroAcceso())

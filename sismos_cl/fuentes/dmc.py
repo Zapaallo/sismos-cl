@@ -50,6 +50,7 @@ def convertir_cap(doc: DocumentoCap, entrada: EntradaFeed | None = None) -> Aler
 
 class FuenteDmc(FuenteFeedCap):
     nombre = FUENTE
+    atribucion = ATRIBUCION
     intervalo_s = 600.0
     url_feed = URL_FEED
     remitentes = ("meteochile", "meteorológica de chile", "meteorologica de chile")

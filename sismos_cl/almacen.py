@@ -693,10 +693,13 @@ class Almacen:
 
     def listar_eventos(self, desde: datetime, hasta: datetime | None = None, min_magnitud: float | None = None,
                        limite: int = 100, cursor: Cursor | None = None,
-                       incluir_reemplazados: bool = False) -> tuple[list[dict], Cursor | None]:
+                       incluir_reemplazados: bool = False,
+                       bbox: tuple[float, float, float, float] | None = None) -> tuple[list[dict], Cursor | None]:
         """Página de eventos con hora en [desde, hasta], del más reciente al más antiguo.
 
         - ``min_magnitud`` compara con la magnitud máxima entre fuentes.
+        - ``bbox`` ``(lat_min, lat_max, lng_min, lng_max)`` filtra por el
+          epicentro mostrado del evento (no cruza el antimeridiano).
         - Paginación por *keyset* ``(hora, id)``: pasa como ``cursor`` el
           segundo valor devuelto para pedir la página siguiente; ``None`` =
           no hay más.
@@ -713,6 +716,10 @@ class Almacen:
         if min_magnitud is not None:
             sql += " AND magnitud_maxima >= ?"
             parametros.append(min_magnitud)
+        if bbox is not None:
+            lat_min, lat_max, lng_min, lng_max = bbox
+            sql += " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
+            parametros += [lat_min, lat_max, lng_min, lng_max]
         if cursor is not None:
             sql += " AND (hora < ? OR (hora = ? AND id < ?))"
             parametros += [cursor[0], cursor[0], cursor[1]]

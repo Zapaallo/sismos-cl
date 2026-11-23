@@ -206,6 +206,11 @@ class EscuchaEMSC(Fuente):
     Los reportes salen con ``fuente="emsc"``, igual que los de ``FuenteEMSC``,
     para que el motor reconozca el mismo evento venga por donde venga; el
     nombre de la fuente (para salud e intervalos) es ``emsc_ws``.
+
+    No conecta al crearse: arranca con ``iniciar()`` (lo llama
+    ``Motor.iniciar``) o, si nadie lo hizo, en el primer ``consultar()``. Se
+    detiene con ``detener()`` (lo llama ``Motor.detener``); después de eso
+    ``consultar()`` no la vuelve a arrancar.
     """
 
     nombre = "emsc_ws"
@@ -216,7 +221,7 @@ class EscuchaEMSC(Fuente):
                  ping_s: float = 15.0, espera_min_s: float = 5.0, espera_max_s: float = 60.0,
                  tolerancia_s: float = 120.0, al_recibir: Callable[[Reporte], None] | None = None,
                  conectar: Callable[[str, float], object] = _conectar_websockets,
-                 iniciar: bool = True):
+                 iniciar: bool = False):
         if conectar is _conectar_websockets:
             try:
                 import websockets  # noqa: F401
@@ -235,6 +240,7 @@ class EscuchaEMSC(Fuente):
         self._cola: queue.Queue[Reporte] = queue.Queue()
         self._parar = threading.Event()
         self._hilo: threading.Thread | None = None
+        self._detenida = False
         self._bucle: asyncio.AbstractEventLoop | None = None
         self.conectado = False
         self.conexiones = 0
@@ -249,10 +255,12 @@ class EscuchaEMSC(Fuente):
         if self._hilo and self._hilo.is_alive():
             return
         self._parar.clear()
+        self._detenida = False
         self._hilo = threading.Thread(target=self._correr, name="sismos-emsc-ws", daemon=True)
         self._hilo.start()
 
     def detener(self, espera_s: float = 5.0) -> None:
+        self._detenida = True
         self._parar.set()
         if self._bucle is not None:
             with contextlib.suppress(RuntimeError):
@@ -299,6 +307,9 @@ class EscuchaEMSC(Fuente):
     def consultar(self, desde: datetime | None = None) -> Resultado:
         # ``desde`` no aplica: el websocket no tiene historia. Para ponerse al
         # día tras un corte está FuenteEMSC.
+        if self._hilo is None and not self._detenida:
+            self.iniciar()          # arranque diferido: la primera consulta del motor
+            return self.drenar()
         resultado = self.drenar()
         if resultado.reportes:
             return resultado

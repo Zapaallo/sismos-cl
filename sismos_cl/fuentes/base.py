@@ -31,6 +31,8 @@ class Resultado:
 
 class Fuente(ABC):
     nombre: str = "fuente"
+    # Texto a citar en todo lo que se muestre con datos de la fuente.
+    atribucion: str | None = None
     # Intervalo sugerido entre consultas, en segundos.
     intervalo_s: float = 60.0
     # Magnitud mínima que publica el origen (p. ej. 2.5 en el feed USGS). Un

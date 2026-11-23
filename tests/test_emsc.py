@@ -174,7 +174,7 @@ def test_hilo_reconecta_y_entrega_al_motor():
         conexiones.append((url, ping))
         return _WsFalso(TRAMAS)
 
-    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02)
+    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02, iniciar=True)
     try:
         assert esperar(lambda: len(conexiones) >= 2)        # reconectó tras el cierre
         assert conexiones[0] == (emsc.URL_WEBSOCKET, 15.0)
@@ -190,7 +190,8 @@ def test_desconectado_mucho_tiempo_es_fuente_no_disponible():
     def conectar(url, ping):
         raise OSError("sin red")
 
-    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02, tolerancia_s=0.0)
+    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02, tolerancia_s=0.0,
+                         iniciar=True)
     try:
         assert esperar(lambda: e.ultimo_error is not None)
         with pytest.raises(FuenteNoDisponible, match="sin red"):
@@ -199,9 +200,49 @@ def test_desconectado_mucho_tiempo_es_fuente_no_disponible():
         e.detener()
 
 
-def test_sin_hilo_es_fuente_no_disponible():
+def test_detenida_es_fuente_no_disponible():
+    e = escucha()
+    e.detener()
     with pytest.raises(FuenteNoDisponible):
-        escucha().consultar()
+        e.consultar()                  # no se vuelve a arrancar sola
+
+
+def test_no_conecta_hasta_iniciar_o_primera_consulta():
+    conexiones = []
+
+    def conectar(url, ping):
+        conexiones.append(url)
+        return _WsFalso([])
+
+    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02)
+    time.sleep(0.05)
+    assert conexiones == [] and e._hilo is None
+    try:
+        assert e.consultar().sin_cambios           # arranca en la primera consulta
+        assert esperar(lambda: conexiones)
+    finally:
+        e.detener()
+
+
+def test_motor_inicia_y_detiene_la_escucha(tmp_path):
+    from sismos_cl.almacen import Almacen
+    from sismos_cl.motor import Motor
+
+    conexiones = []
+
+    def conectar(url, ping):
+        conexiones.append(url)
+        return _WsFalso([])
+
+    e = emsc.EscuchaEMSC(conectar=conectar, espera_min_s=0.01, espera_max_s=0.02)
+    m = Motor(Almacen(tmp_path / "s.db"), fuentes=[e])
+    assert e._hilo is None
+    m.iniciar()
+    try:
+        assert esperar(lambda: conexiones)
+    finally:
+        assert m.detener(5)
+    assert not e._hilo.is_alive()
 
 
 def test_pide_websockets_si_no_esta(monkeypatch):
@@ -222,7 +263,8 @@ def test_pide_websockets_si_no_esta(monkeypatch):
 def test_no_bloquea_el_bucle():
     # La escucha corre su propio bucle asyncio: no interfiere con uno del llamador.
     async def principal():
-        e = emsc.EscuchaEMSC(conectar=lambda u, p: _WsFalso([]), espera_min_s=0.01, espera_max_s=0.02)
+        e = emsc.EscuchaEMSC(conectar=lambda u, p: _WsFalso([]), espera_min_s=0.01, espera_max_s=0.02,
+                             iniciar=True)
         await asyncio.sleep(0.05)
         e.detener()
         return e.conexiones

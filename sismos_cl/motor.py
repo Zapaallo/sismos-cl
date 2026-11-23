@@ -164,6 +164,12 @@ class Motor:
         self.almacen = almacen
         self.config = config or Config()
         self.reglas = self.config.reglas(region)
+        self._region_guardado: Region | None = None
+        if self.config.region_guardado:
+            lat_min, lat_max, lng_min, lng_max = self.config.region_guardado
+            if lat_min > lat_max or lng_min > lng_max:
+                raise ValueError("region_guardado: se espera lat_min,lat_max,lng_min,lng_max")
+            self._region_guardado = Region(bbox=self.config.region_guardado)
         self.parametros = self.config.correlacion()
         self.fuentes = list(fuentes) if fuentes is not None else fuentes_por_defecto(self.config)
         nombres = [f.nombre for f in self.fuentes]
@@ -333,6 +339,8 @@ class Motor:
                     presentes.add(r.id_fuente)
                     presentes.update(r.ids_alternos)
                     if r.magnitud < self.config.magnitud_minima and not r.eliminado:
+                        continue
+                    if self._region_guardado is not None and not self._region_guardado.contiene(r.lat, r.lng):
                         continue
                     cambio = s.upsert_reporte(r, ahora)
                     if cambio.retirado and cambio.evento is not None:
@@ -561,6 +569,11 @@ class Motor:
 
     # --- Estado ------------------------------------------------------------------
 
+    def atribuciones(self) -> list[dict[str, str]]:
+        """Atribuciones de las fuentes activas, sin repetir (para el pie de una UI)."""
+        from sismos_cl.fuentes import atribuciones
+        return atribuciones(self.fuentes)
+
     def salud(self) -> dict[str, dict]:
         """Estado de cada fuente; ``atrasada`` si lleva más de 3 intervalos sin éxito."""
         ahora = self.reloj()
@@ -580,8 +593,17 @@ class Motor:
     # --- Hilo --------------------------------------------------------------------
 
     def iniciar(self) -> None:
+        """Arranca el hilo del motor y las fuentes con hilo propio (p. ej.
+        ``EscuchaEMSC``, que no conecta hasta este momento)."""
         if self._hilo and self._hilo.is_alive():
             return
+        for f in self.fuentes:
+            iniciar = getattr(f, "iniciar", None)
+            if callable(iniciar):
+                try:
+                    iniciar()
+                except Exception:
+                    logger.exception("sismos: no se pudo iniciar la fuente %s", f.nombre)
         self._parar.clear()
         self._hilo = threading.Thread(target=self._bucle, name="sismos-motor", daemon=True)
         self._hilo.start()

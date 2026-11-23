@@ -198,6 +198,7 @@ def convertir_cap(doc: DocumentoCap, entrada: EntradaFeed | None = None) -> Aler
 
 class FuenteSenapred(FuenteFeedCap):
     nombre = FUENTE
+    atribucion = ATRIBUCION
     intervalo_s = 120.0
     url_feed = URL_ALERT_HUB
     remitentes = ("senapred", "onemi", "servicio nacional de prevencion", "servicio nacional de prevención")

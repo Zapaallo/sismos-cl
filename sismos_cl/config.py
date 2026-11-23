@@ -60,6 +60,9 @@ class Config:
     usar_distancia_hipocentral: bool = True
     regional_magnitud_min: float = 6.5
     region_bbox: tuple[float, float, float, float] | None = REGION_CHILE.bbox
+    # Si se indica (lat_min, lat_max, lng_min, lng_max), los reportes con
+    # epicentro fuera no se guardan (SISMOS_REGION_GUARDADO). None = se guarda todo.
+    region_guardado: tuple[float, float, float, float] | None = None
     tsunami_activo: bool = True
     tsunami_etiqueta: str = "costero"
     antiguedad_max_min: float = 60

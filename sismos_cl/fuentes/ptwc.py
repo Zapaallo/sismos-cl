@@ -333,6 +333,7 @@ class FuentePtwc(Fuente):
     """
 
     nombre = FUENTE
+    atribucion = ATRIBUCION
     intervalo_s = 60.0
 
     def __init__(
