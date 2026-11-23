@@ -33,6 +33,7 @@ from sismos_cl.fuentes.base import Fuente
 from sismos_cl.modelos import TipoAlerta
 from sismos_cl.motor import Motor
 from sismos_cl.reglas import PuntoInteres
+from sismos_cl.relevancia import con_relevancia
 from sismos_cl.servicio.ajustes import AjustesServicio
 from sismos_cl.servicio.difusion import SALUD, CursorSSE, Difusor, Mensaje, Puente, flujo_sse
 from sismos_cl.servicio.puntos import proveedor_archivo
@@ -157,7 +158,8 @@ def crear_app(
         reloj=reloj, max_intentos=ajustes.webhook_max_intentos, espera_base_s=ajustes.webhook_espera_base_s,
         espera_max_s=ajustes.webhook_espera_max_s, timeout_s=ajustes.webhook_timeout_s)
     difusor = Difusor(ajustes.sse_cola_max)
-    puente = Puente(registro, difusor, webhooks, reloj)
+    relevancia = motor.config.relevancia()
+    puente = Puente(registro, difusor, webhooks, reloj, puntos=lambda: motor.puntos, relevancia=relevancia)
     motor.suscribir_avisos(puente.al_avisar)
     motor.suscribir_alertas(puente.al_alertar)
     # Lo que el motor confirmó y el servicio no alcanzó a registrar (caída).
@@ -358,7 +360,8 @@ def crear_app(
         alertas = almacen.alertas(solo_vigentes=vigentes, ahora=reloj(), limite=limite if tipo is None else 5000)
         if tipo is not None:
             alertas = [a for a in alertas if a["tipo"] == tipo.value][:limite]
-        return a_plano({"alertas": alertas})
+        puntos = motor.puntos   # los vigentes, sin releer el origen
+        return a_plano({"alertas": [con_relevancia(a, puntos, relevancia) for a in alertas]})
 
     @app.get("/stream", dependencies=[Depends(lector_stream)])
     async def get_stream(request: Request, desde: str | None = Query(None, max_length=60)) -> StreamingResponse:

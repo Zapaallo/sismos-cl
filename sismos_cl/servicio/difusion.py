@@ -9,7 +9,10 @@
   registro, la reconciliación del arranque (o la periódica) lo recupera, y
   si dos pasos del motor notifican fuera de orden, se publica igual en orden
   de id. Después entrega los mensajes al ``Difusor`` con
-  ``loop.call_soon_threadsafe``.
+  ``loop.call_soon_threadsafe``. Cada alerta se registra (y se difunde)
+  con ``afectados``, ``relevante`` y ``confirmada`` en el primer nivel,
+  calculados con los puntos de interés vigentes del motor al registrarla
+  (ver ``relevancia.con_relevancia``).
 - ``Difusor``: vive en el *event loop*. Guarda el cursor de lo último
   difundido; cada cliente tiene una cola acotada; si se llena (cliente lento),
   se vacía y se le deja una marca de cierre: el cliente se reconecta con
@@ -34,11 +37,13 @@ import logging
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from sismos_cl.almacen import Almacen, iso
+from sismos_cl.reglas import PuntoInteres
+from sismos_cl.relevancia import ConfigRelevancia, con_relevancia
 from sismos_cl.servicio.registro import ENTERO_MAX, Registro, a_json, a_plano
 from sismos_cl.servicio.webhooks import ColaWebhooks
 
@@ -187,12 +192,19 @@ class Puente:
     MARGEN_ALERTAS = timedelta(days=1)   # tolera relojes que retroceden
 
     def __init__(self, registro: Registro, difusor: Difusor, webhooks: ColaWebhooks,
-                 reloj: Callable[[], datetime] = _ahora):
+                 reloj: Callable[[], datetime] = _ahora,
+                 puntos: Callable[[], Sequence[PuntoInteres]] | None = None,
+                 relevancia: ConfigRelevancia | None = None):
+        """``puntos``: devuelve los puntos de interés vigentes (p. ej.
+        ``lambda: motor.puntos``), para calcular los ``afectados`` de cada
+        alerta. Sin él, las alertas salen con ``afectados`` vacío."""
         self.registro = registro
         self.almacen = registro.almacen
         self.difusor = difusor
         self.webhooks = webhooks
         self.reloj = reloj
+        self.puntos = puntos or (lambda: ())
+        self.relevancia = relevancia or ConfigRelevancia()
         self._candado = threading.Lock()
         # La primera reconciliación del proceso revisa todas las alertas; las
         # siguientes, solo las modificadas en el último día.
@@ -205,11 +217,22 @@ class Puente:
                 # quedan registradas como ya vistas (sin webhooks).
                 fila = c.execute("SELECT seq FROM sqlite_sequence WHERE name='avisos'").fetchone()
                 hasta = str(int(fila[0]) if fila else 0)
+                puntos_vigentes = self._puntos()
                 for a in registro.alertas_sin_registrar(c, "", 1_000_000):
-                    registro.registrar_alerta(c, a, reloj())
+                    registro.registrar_alerta(c, self._preparar(a, puntos_vigentes), reloj())
                 registro.guardar_meta(c, "aviso_hasta", hasta)
             self.aviso_hasta = int(hasta)
         self.cursor = CursorSSE(self.aviso_hasta, registro.ultimo_id_alerta())
+
+    def _puntos(self) -> Sequence[PuntoInteres]:
+        try:
+            return tuple(self.puntos())
+        except Exception:   # sin puntos no se deja de difundir la alerta
+            logger.exception("sismos: no se pudieron leer los puntos para la relevancia de alertas")
+            return ()
+
+    def _preparar(self, alerta: dict, puntos: Sequence[PuntoInteres]) -> dict:
+        return a_plano(con_relevancia(alerta, puntos, self.relevancia))
 
     def cursor_actual(self) -> CursorSSE:
         with self._candado:
@@ -253,8 +276,9 @@ class Puente:
                 self.registro.guardar_meta(c, "aviso_hasta", str(nuevo_hasta))
             desde = iso(ahora - self.MARGEN_ALERTAS) if self._alertas_recientes_solo else ""
             alertas = self.registro.alertas_sin_registrar(c, desde, self.LOTE)
+            puntos = self._puntos() if alertas else ()
             for a in alertas:
-                datos = a_plano(a)
+                datos = self._preparar(a, puntos)
                 seq = self.registro.registrar_alerta(c, datos, ahora)
                 if seq is None:
                     continue

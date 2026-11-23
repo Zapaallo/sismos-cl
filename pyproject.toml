@@ -30,6 +30,8 @@ dependencies = ['tzdata; sys_platform == "win32"']
 tiempo-real = ["websockets>=12"]
 # Servicio HTTP opcional (API, SSE, webhooks): ``pip install "sismos-cl[servicio]"``.
 servicio = ["fastapi>=0.110", "uvicorn>=0.29"]
+# Solo para regenerar sismos_cl/datos/comunas.geojson (scripts/generar_comunas.py); la librería no los usa.
+generar-datos = ["pyshp>=2.3", "shapely>=2.1"]
 dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.scripts]

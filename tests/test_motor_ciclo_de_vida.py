@@ -162,8 +162,8 @@ def test_fuentes_por_defecto_y_opcionales(monkeypatch):
     assert nombres_por_defecto(Config(emsc_ws_auto=False)) == ["emsc", "usgs", "gfz", "ptwc"]
     assert set(FUENTES_DISPONIBLES) >= {"emsc", "emsc_ws", "gfz"}
     monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
-    opcionales = fuentes_por_defecto(Config(fuentes=("dmc", "senapred", "conaf", "firms", "shoa")))
-    assert [f.nombre for f in opcionales] == ["dmc", "senapred", "conaf", "firms", "shoa"]
+    opcionales = fuentes_por_defecto(Config(fuentes=("dmc", "senapred", "senapred_telegram", "conaf", "firms", "shoa")))
+    assert [f.nombre for f in opcionales] == ["dmc", "senapred", "senapred_telegram", "conaf", "firms", "shoa"]
     assert set(FUENTES_DISPONIBLES) >= {"csn", "usgs", "ptwc", "dmc", "senapred", "conaf", "firms"}
     with pytest.raises(ValueError, match="desconocida"):
         crear_fuente("nada")

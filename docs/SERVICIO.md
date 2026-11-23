@@ -120,6 +120,15 @@ leen como booleanos). Separador `,` o `;`; se acepta el BOM de Excel. Si el
 archivo queda inválido, el motor sigue con la última lista buena y `/salud`
 marca `puntos_error`.
 
+Etiquetas opcionales `region` y `comuna` (o `regiones`/`comunas`; varias en un
+texto separadas por `|`, o una lista en JSON): sirven para marcar el punto
+como afectado por alertas que solo nombran la región o comuna (SENAPRED y su
+canal de Telegram). Se comparan sin tildes ni mayúsculas y sin "Región de" /
+"Comuna de" (`Región del Biobío` = `biobio`). Son opcionales: si faltan, se
+deducen de `lat`/`lng` con los límites comunales empaquetados
+(`sismos_cl.division`). Póngalas solo si quiere forzar una comuna o región
+distinta a la de las coordenadas. Ver "Relevancia de alertas".
+
 ## Endpoints
 
 Todas las respuestas son JSON; las horas son ISO 8601 UTC
@@ -175,7 +184,90 @@ distancia_km, distancia_hipocentral_km, motivos, intensidad_estimada}]`),
 Campos de una alerta: `id`, `fuente`, `identificador`, `tipo`, `estado`
 (`vigente`, `actualizacion`, `cancelada`), `nivel`, `titulo`, `descripcion`,
 `emitida`, `vigente_hasta`, `referencias`, `areas`, `url`, `extra`,
-`recibida_en`, `modificada_en`, `cancelada_en`, `reemplazada_por`.
+`recibida_en`, `modificada_en`, `cancelada_en`, `reemplazada_por`, más tres
+campos calculados por el servicio (en `GET /alertas`, el evento SSE `alerta`
+y los webhooks):
+
+- `afectados`: `[{punto_id, nombre, distancia_km, motivos}]`, los puntos de
+  interés a los que la alerta les importa, ordenados por distancia (máximo
+  `SISMOS_RELEVANCIA_MAX_AFECTADOS`, 20). Mismos nombres que en un aviso, sin
+  los campos sísmicos (`distancia_hipocentral_km`, `intensidad_estimada`).
+  `distancia_km` es la distancia al **área** de la alerta (0 = dentro) o
+  `null` si coincide solo por nombre de región (o de una comuna que no está
+  en los límites comunales). `motivos`: `circulo`, `poligono`,
+  `region`, `comuna`. Lista vacía si no afecta a ninguno.
+- `relevante`: `afectados` no está vacío.
+- `confirmada`: `false` si la fuente la marca no confirmada
+  (`extra.confirmado == false`, p. ej. focos satelitales FIRMS); `true` en el
+  resto. Así un cliente no necesita conocer cada fuente.
+
+En el evento SSE y el webhook, `afectados` se calcula con los puntos vigentes
+al registrar esa versión de la alerta (queda fijo en el registro y se repite
+igual al ponerse al día); en `GET /alertas`, con los puntos vigentes al
+consultar.
+
+```json
+{"id": 12, "fuente": "conaf", "identificador": "conaf-123", "tipo": "incendio",
+ "estado": "vigente", "nivel": "en combate", "titulo": "Incendio forestal «Ejemplo», Quilpué, Valparaíso",
+ "emitida": "2026-01-15T18:20:00Z", "vigente_hasta": null, "referencias": [],
+ "areas": [{"descripcion": "Quilpué, Valparaíso", "poligonos": [], "circulos": [[-33.05, -71.48, 0.8]],
+            "regiones": ["Valparaíso"], "comunas": ["Quilpué"]}],
+ "url": "...", "extra": {"superficie_ha": 200.0, "...": "..."},
+ "recibida_en": "2026-01-15T18:25:03Z", "modificada_en": "2026-01-15T18:25:03Z",
+ "cancelada_en": null, "reemplazada_por": null,
+ "afectados": [{"punto_id": "valpo", "nombre": "Valparaíso", "distancia_km": 12.2, "motivos": ["circulo"]}],
+ "relevante": true, "confirmada": true}
+```
+
+### Relevancia de alertas
+
+`sismos_cl.relevancia.afectados_de_alerta(alerta, puntos, cfg)` (función
+pura; acepta un `Alerta` o su dict) decide por cada área:
+
+- **Círculo** (`[lat, lng, radio_km]`): afectado si distancia al centro ≤
+  radio + margen.
+- **Polígono** (vértices `[lng, lat]`): afectado si está dentro o a ≤ margen
+  del borde (proyección plana local; basta para márgenes de decenas de km).
+- **Solo nombres** (área sin geometría, p. ej. SENAPRED por Telegram):
+  - **Comunas**: cada comuna reconocida se usa como polígono, con su límite
+    de `sismos_cl.division` (BCN, simplificado ~400 m) y el margen del tipo.
+    `motivos: ["comuna"]` y `distancia_km` real al límite (0 = dentro). Un
+    punto con la etiqueta `comuna` de ese nombre también coincide aunque sus
+    coordenadas queden fuera (con la distancia real). Si el área trae comunas
+    reconocidas, sus regiones solo desambiguan el nombre: no se marca toda la
+    región. Nombres sin tildes ni mayúsculas y con alias comunes ("Santiago
+    Centro", "Llay-Llay"/"Llaillay", "La Calera", "AltodelCarmen").
+  - **Solo regiones** (o comunas que no se reconocen): coincide la etiqueta
+    `region`/`comuna` del punto, o la deducida de sus coordenadas.
+    `distancia_km: null`.
+  - Si el paquete no trae los límites (`division.disponible()` falso), todo
+    se decide por etiquetas, como en versiones anteriores.
+- **Tsunami**: solo con geometría (un nombre de costa no dice qué puntos están
+  junto al mar); sin geometría, `afectados` vacío. Un punto con `costero`
+  (`SISMOS_TSUNAMI_ETIQUETA`) en falso nunca queda afectado. El SHOA publica
+  solo el epicentro (círculo de radio 0): con el margen por defecto (0 km) no
+  marca puntos; súbalo si quiere usar la cercanía al epicentro.
+
+Márgenes por defecto (variables `SISMOS_*`):
+
+| Variable | Defecto | Tipo de alerta | Por qué |
+|---|---|---|---|
+| `SISMOS_RELEVANCIA_MARGEN_INCENDIO_KM` | 15 | `incendio` confirmado (CONAF) | El frente avanza; el radio se estima desde la superficie. |
+| `SISMOS_RELEVANCIA_MARGEN_FOCO_KM` | 5 | `incendio` con `confirmado: false` (FIRMS) | Del orden del error de ubicación del píxel satelital. |
+| `SISMOS_RELEVANCIA_MARGEN_TSUNAMI_KM` | 0 | `tsunami` (solo con geometría) | No se sabe qué tan lejos de la costa llega. |
+| `SISMOS_RELEVANCIA_MARGEN_OTRAS_KM` | 0 | `meteorologica`, `emergencia`, `evacuacion`, `otra` | El área oficial es la que cuenta. |
+| `SISMOS_RELEVANCIA_MAX_AFECTADOS` | 20 | todas | Tope de la lista. |
+
+Límites comunales (`sismos_cl.division`): `comuna_de(lat, lng)` →
+`("Santiago", "Metropolitana")` o `None` (mar, fuera de Chile);
+`geometria_comuna(nombre, region=None)` → `Comuna` (con `contiene`,
+`distancia_km`, `poligonos()`). Se cargan con `json` la primera vez (~0,2 s)
+y quedan en memoria; `division.usar_archivo(ruta)` usa otro GeoJSON con las
+mismas propiedades. Limitaciones: la simplificación (~400 m) puede asignar un
+punto a pocos cientos de metros de un límite a la comuna vecina; un punto
+fuera de todo polígono a menos de 1 km (costa) se asigna a la comuna más
+cercana; no están los islotes de menos de 2 km² ni la comuna de Antártica.
+Datos: BCN, ver `sismos_cl/datos/ATRIBUCION.md`.
 
 ## Stream SSE (`GET /stream`)
 

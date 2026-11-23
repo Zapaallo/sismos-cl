@@ -25,13 +25,15 @@ from sismos_cl.fuentes.firms import FuenteFIRMS
 from sismos_cl.fuentes.gfz import FuenteGFZ
 from sismos_cl.fuentes.ptwc import FuentePtwc
 from sismos_cl.fuentes.senapred import FuenteSenapred
+from sismos_cl.fuentes.senapred_telegram import FuenteSenapredTelegram
 from sismos_cl.fuentes.shoa import FuenteShoa
 
 FUENTES = {
     "ptwc": lambda: FuentePtwc(productos=None),
     "senapred": lambda: FuenteSenapred(ventana=timedelta(days=30)),
     "dmc": lambda: FuenteDmc(ventana=timedelta(days=2), max_cap_por_consulta=5),
-    "shoa": FuenteShoa,
+    "senapred_telegram": FuenteSenapredTelegram,
+    "shoa": lambda: FuenteShoa(ventana=timedelta(days=7), max_detalles=1),
     # Incendios. FIRMS usa SISMOS_FIRMS_MAP_KEY si existe; si no, los archivos sin clave.
     "conaf": FuenteCONAF,
     "firms": FuenteFIRMS,

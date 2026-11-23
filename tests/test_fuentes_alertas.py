@@ -327,6 +327,29 @@ def test_fuente_dmc():
 
 # --------------------------------------------------------------------------- SHOA
 
-def test_shoa_no_disponible():
-    with pytest.raises(FuenteNoDisponible, match="SHOA"):
+def test_shoa_sin_portada_no_disponible():
+    # Detalle de SHOA/SNAM en test_fuentes_alertas_chile.py.
+    with pytest.raises(FuenteNoDisponible, match="snamchile"):
         shoa.FuenteShoa(cliente=ClienteFalso({})).consultar()
+
+
+@pytest.mark.parametrize("texto", [
+    "#SENAPREDInforma Se cancelan las Alertas Rojas para la comuna de Ercilla",
+    "SENAPRED canceló Alerta Roja para la comuna de Ercilla",
+    "Se dejan sin efecto las alertas para la comuna de Ercilla",
+    "Se dejó sin efecto la Alerta Roja",
+    "Alertas canceladas en la comuna de Ercilla",
+])
+def test_cancelacion_variantes(texto):
+    assert senapred.es_cancelacion(texto)
+
+
+def test_no_es_cancelacion_futura():
+    assert not senapred.es_cancelacion("Rige hasta que se cancele la alerta")
+
+
+def test_comunas_cortan_en_salto_de_linea_y_clausula():
+    assert senapred.comunas_en("en la comuna de Quillón\nSENAPRED activó") == ("Quillón",)
+    assert senapred.comunas_en("en la comuna de Ovalle, se solicita evacuar") == ("Ovalle",)
+    assert senapred.comunas_en("comunas de Ercilla, Collipulli y Angol, Región de La Araucanía") == (
+        "Ercilla", "Collipulli", "Angol")

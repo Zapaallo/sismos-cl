@@ -15,6 +15,7 @@ from typing import Any, get_type_hints
 from sismos_cl.correlacion import PRIORIDAD_FUENTES, ParametrosCorrelacion
 from sismos_cl.geo import REGION_CHILE, Region
 from sismos_cl.reglas import ConfigReglas
+from sismos_cl.relevancia import ConfigRelevancia
 
 PREFIJO = "SISMOS_"
 _VERDADERO = {"1", "true", "si", "sí", "yes", "on"}
@@ -32,8 +33,9 @@ class Config:
     # --- Fuentes --------------------------------------------------------------
     # Fuentes que crea ``fuentes_por_defecto`` (ver ``motor.FUENTES_DISPONIBLES``).
     # Opcionales: "csn" (uso no académico requiere autorización escrita del
-    # CSN, ver docs/FUENTES_SISMOS.md §1.4), "dmc", "senapred", "conaf",
-    # "firms", "shoa".
+    # CSN, ver docs/FUENTES_SISMOS.md §1.4), "dmc", "senapred",
+    # "senapred_telegram" (canal oficial de Telegram, texto libre), "conaf",
+    # "firms", "shoa" (snamchile.cl; solo responde desde Chile).
     fuentes: tuple[str, ...] = ("emsc", "usgs", "gfz", "ptwc")
     # Agregar "emsc_ws" (websocket de EMSC) si la biblioteca websockets está instalada.
     emsc_ws_auto: bool = True
@@ -80,6 +82,19 @@ class Config:
     delta_magnitud_confirmacion: float = 0.3
     estimar_intensidad: bool = True
 
+    # --- Relevancia de alertas oficiales (ver ``relevancia.py``) ------------------
+    # Margen (km) alrededor del área de la alerta para marcar un punto como
+    # afectado. Incendio confirmado (CONAF): 15 km, el frente avanza y el radio
+    # se estima desde la superficie. Foco satelital sin confirmar (FIRMS): 5 km,
+    # del orden del error de ubicación del píxel. Tsunami: 0 km y solo con
+    # geometría (sin ella no se sabe qué puntos están en la costa). Resto
+    # (meteorológica, emergencia, evacuación, otra): 0 km, el área oficial.
+    relevancia_margen_incendio_km: float = 15
+    relevancia_margen_foco_km: float = 5
+    relevancia_margen_tsunami_km: float = 0
+    relevancia_margen_otras_km: float = 0
+    relevancia_max_afectados: int = 20
+
     # --- Motor ----------------------------------------------------------------
     recarga_puntos_s: float = 300
 
@@ -97,6 +112,17 @@ class Config:
             max_edad_actualizacion_min=self.max_edad_actualizacion_min,
             delta_magnitud_actualizacion=self.delta_magnitud_actualizacion,
             estimar_intensidad=self.estimar_intensidad,
+        )
+
+    def relevancia(self) -> ConfigRelevancia:
+        """Márgenes para ``relevancia.afectados_de_alerta``."""
+        return ConfigRelevancia(
+            margen_incendio_km=self.relevancia_margen_incendio_km,
+            margen_foco_km=self.relevancia_margen_foco_km,
+            margen_tsunami_km=self.relevancia_margen_tsunami_km,
+            margen_otras_km=self.relevancia_margen_otras_km,
+            max_afectados=self.relevancia_max_afectados,
+            etiqueta_costero=self.tsunami_etiqueta,
         )
 
     def correlacion(self) -> ParametrosCorrelacion:

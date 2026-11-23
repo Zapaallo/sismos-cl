@@ -75,6 +75,22 @@ def en_poligono(lat: float, lng: float, vertices: Sequence[tuple[float, float]])
     return dentro
 
 
+_KM_POR_GRADO = math.pi * RADIO_TIERRA_KM / 180
+
+
+def distancia_segmento_km(lat: float, lng: float, a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Distancia (km) del punto al segmento a-b (vértices en (lat, lng)), en
+    proyección plana local centrada en el punto. Error despreciable para
+    distancias de decenas de km."""
+    k = math.cos(math.radians(lat))
+    ax, ay = (a[1] - lng) * k * _KM_POR_GRADO, (a[0] - lat) * _KM_POR_GRADO
+    bx, by = (b[1] - lng) * k * _KM_POR_GRADO, (b[0] - lat) * _KM_POR_GRADO
+    dx, dy = bx - ax, by - ay
+    largo2 = dx * dx + dy * dy
+    t = 0.0 if largo2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / largo2))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
 # --- Intensidad (estimación) -----------------------------------------------------
 
 _C0, _C1, _C2, _C4, _M1, _M2 = 2.085, 1.428, -1.402, 0.078, -0.209, 2.042

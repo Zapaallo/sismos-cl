@@ -60,7 +60,7 @@ motor.salud()                            # estado de cada fuente
 Por defecto el motor usa **EMSC**, **USGS**, **GFZ** y **PTWC**, más el
 websocket de EMSC (`emsc_ws`) si está instalada la biblioteca `websockets`
 (`pip install "sismos-cl[tiempo-real]"`; se apaga con `emsc_ws_auto=False`).
-Las demás (`csn`, `dmc`, `senapred`, `conaf`, `firms`, `shoa`) se activan por
+Las demás (`csn`, `dmc`, `senapred`, `senapred_telegram`, `conaf`, `firms`, `shoa`) se activan por
 configuración (`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,emsc,usgs,gfz,ptwc`),
 o pasando las instancias:
 
@@ -97,6 +97,10 @@ sísmicos pertenecen a quien los publica, y quien despliega el servicio debe res
 | GFZ GEOFON (`gfz`) | [CC BY 4.0](https://geofon.gfz.de/eqinfo/faq/) | "GEOFON, GFZ Helmholtz Centre for Geosciences" | Sí, citando. Máximo una consulta por minuto |
 | USGS (`usgs`) | Dominio público | "U.S. Geological Survey" (recomendada) | Sí |
 | NOAA PTWC (`ptwc`) | Dominio público | "NOAA/NWS Pacific Tsunami Warning Center" (recomendada) | Sí. La autoridad de tsunami en Chile es SHOA/SENAPRED |
+| SHOA / SNAM (`shoa`) | Sin términos de uso publicados para snamchile.cl; su `robots.txt` permite todo (no se usa shoa.cl, que lo prohíbe). Solo responde desde Chile | "SHOA - SNAM" (recomendada) | Sin verificar: no hay licencia explícita. Consulta moderada (portada cada 60 s, cada boletín una vez) |
+| SENAPRED Telegram (`senapred_telegram`) | Vista web pública del canal oficial (`t.me/s/SenapredChile`); términos de Telegram | "SENAPRED (canal oficial de Telegram)" | Sin verificar. Texto libre: la extracción es heurística y se debe enlazar el mensaje original |
+
+| Límites comunales (`sismos_cl/datos/comunas.geojson`, empaquetado) | [BCN, Mapas vectoriales](https://www.bcn.cl/siit/mapas_vectoriales): "pueden usar libremente esta información, señalando como fuente a la Biblioteca del Congreso Nacional de Chile"; material referencial, sin precisión geodésica | "Biblioteca del Congreso Nacional de Chile (BCN)" | Sí, citando. Versión simplificada (~400 m); detalle en [sismos_cl/datos/ATRIBUCION.md](sismos_cl/datos/ATRIBUCION.md) |
 
 El repositorio no redistribuye catálogos: los fixtures de prueba son unos pocos registros con su
 atribución o datos sintéticos. Ninguna fuente de este paquete es un sistema de alerta temprana;
@@ -187,9 +191,16 @@ python -m venv .venv
 .venv/bin/ruff check .
 ```
 
+Los límites comunales se regeneran con `pip install -e ".[generar-datos]"` y
+`python scripts/generar_comunas.py` (descarga el shapefile oficial de la BCN).
+
 Las pruebas no usan red: las fuentes reciben un cliente HTTP falso y el motor
 un reloj controlado. Arquitectura: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Licencia
 
-MIT. Ver [LICENSE](LICENSE).
+MIT. Ver [LICENSE](LICENSE). Los límites comunales empaquetados
+(`sismos_cl/datos/comunas.geojson`) son una obra derivada de los mapas
+vectoriales de la Biblioteca del Congreso Nacional de Chile y conservan sus
+condiciones de uso (citar la fuente): ver
+[sismos_cl/datos/ATRIBUCION.md](sismos_cl/datos/ATRIBUCION.md).

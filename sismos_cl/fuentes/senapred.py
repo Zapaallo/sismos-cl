@@ -18,9 +18,15 @@ docs/FUENTES_ALERTAS.md):
    autorización expresa de SENAPRED.
 3. **WordPress de senapred.cl**: ``/wp-json/`` y ``/feed/`` están
    desactivados (devuelven la portada); no hay alertas en el HTML.
+4. **Canal oficial de Telegram** (``t.me/s/SenapredChile``, vista web
+   pública, verificado el 23-nov-2026): sí trae las alertas operativas
+   (evacuaciones, Alerta Roja/Amarilla, precauciones), en texto libre. Se
+   implementa aparte, como fuente ``senapred_telegram``
+   (``sismos_cl/fuentes/senapred_telegram.py``), que reutiliza ``REGIONES``,
+   ``comunas_en`` y ``nivel_senapred`` de este módulo.
 
-Por eso esta fuente hoy devuelve 0 alertas en condiciones normales. Si se
-consigue otro canal (p. ej. un feed CAP propio), basta con pasar
+Por eso esta fuente (CAP) hoy devuelve 0 alertas en condiciones normales.
+Si se consigue otro canal (p. ej. un feed CAP propio), basta con pasar
 ``url_feed``.
 """
 
@@ -85,9 +91,11 @@ _FALSOS_REGION = re.compile(
     r"(?:rio|lago|puerto)\s+aysen|estrecho\s+de\s+magallanes|"
     r"(?:rio|valle|lago)\s+(?:del?\s+)?maule|rio\s+biobio|rio\s+nuble"
 )
+# La lista termina en fin de oración o de línea, en la región/provincia o en
+# la cláusula siguiente ("comuna de Ovalle, se solicita evacuar").
 _RE_COMUNAS = re.compile(
-    r"comunas?\s+de\s+(.+?)(?:[.;:]|,\s*(?:regi[oó]n|provincia)\b|"
-    r"\s+(?:por|ante|debido|en\s+la\s+regi[oó]n|regi[oó]n|provincia)\b|$)",
+    r"comunas?\s+de\s+(.+?)(?:[.;:\n]|,\s*(?:regi[oó]n|provincia)\b|"
+    r",?\s+(?:se|donde|con|para|por|ante|debido|en\s+la\s+regi[oó]n|regi[oó]n|provincia)\b|$)",
     re.I,
 )
 
@@ -116,7 +124,8 @@ def tipo_senapred(*textos: str | None) -> TipoAlerta:
     return TipoAlerta.EMERGENCIA
 
 
-_RE_CANCELA = re.compile(r"\bcancela(cion|da|do|r)?\b|\bdeja\s+sin\s+efecto\b")
+# "cancela", "cancelan", "canceló", "cancelada(s)", "cancelación"...; no "se cancele" (futuro).
+_RE_CANCELA = re.compile(r"\bcancel(?:a\w*|o)\b|\bdej(?:a|an|o|aron|ad[oa]s?)\s+sin\s+efecto\b")
 
 
 def es_cancelacion(*textos: str | None) -> bool:
@@ -126,6 +135,13 @@ def es_cancelacion(*textos: str | None) -> bool:
     if not _RE_CANCELA.search(t):
         return False
     return not _RE_DECLARA.search(t)
+
+
+def es_rebaja(*textos: str | None) -> bool:
+    """Cancela un nivel y declara otro a la vez ("Se cancela Alerta Roja y se
+    declara Alerta Amarilla"): es una actualización de la alerta anterior."""
+    t = _plano(" ".join(x for x in textos if x))
+    return bool(_RE_CANCELA.search(t) and _RE_DECLARA.search(t))
 
 
 def regiones_en(texto: str | None) -> tuple[str, ...]:

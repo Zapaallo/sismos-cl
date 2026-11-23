@@ -75,6 +75,7 @@ FUENTES_DISPONIBLES: dict[str, tuple[str, str]] = {
     "ptwc": ("sismos_cl.fuentes.ptwc", "FuentePtwc"),
     "dmc": ("sismos_cl.fuentes.dmc", "FuenteDmc"),
     "senapred": ("sismos_cl.fuentes.senapred", "FuenteSenapred"),
+    "senapred_telegram": ("sismos_cl.fuentes.senapred_telegram", "FuenteSenapredTelegram"),
     "conaf": ("sismos_cl.fuentes.conaf", "FuenteCONAF"),
     "firms": ("sismos_cl.fuentes.firms", "FuenteFIRMS"),
     "shoa": ("sismos_cl.fuentes.shoa", "FuenteShoa"),

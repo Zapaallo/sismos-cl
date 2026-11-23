@@ -21,6 +21,8 @@ fuentes/*  ──consultar(desde)──▶  motor  ──una transacción por pa
 | `geo` | Haversine, distancia hipocentral, `Region` (bbox/polígono), intensidad estimada. |
 | `correlacion` | Agrupa reportes de fuentes distintas en eventos; ids de evento estables. Funciones puras. |
 | `reglas` | `PuntoInteres`, `ConfigReglas`, `evaluar()` y `motivo_actualizacion()`. Funciones puras. |
+| `relevancia` | `afectados_de_alerta()`: qué puntos de interés toca una alerta oficial (círculo, polígono o nombre de región/comuna, con margen por tipo). Función pura; el servicio la aplica al difundir cada alerta. |
+| `division` | `comuna_de(lat, lng)` y `geometria_comuna(nombre)`: límites comunales (BCN, simplificados, `datos/comunas.geojson`) con punto en polígono propio e índice por grilla; carga perezosa, solo stdlib. Lo usa `relevancia` para alertas que solo nombran comunas o regiones. |
 | `almacen` | SQLite: esquema, `Sesion` (escrituras de un paso) y lecturas para consumidores. |
 | `motor` | Planifica fuentes (intervalo, backoff, `desde`), orquesta y notifica. |
 | `config` | `Config` dataclass + `desde_entorno()` (`SISMOS_*`). |

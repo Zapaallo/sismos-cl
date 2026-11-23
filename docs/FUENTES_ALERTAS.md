@@ -1,6 +1,8 @@
 # Fuentes de alertas oficiales (tsunami, evacuación, emergencias)
 
-Revisión en vivo del **22 de noviembre de 2026**. Cada canal se probó con unas
+Revisión en vivo del **22 de noviembre de 2026**, con una segunda revisión el
+**23 de noviembre de 2026** desde una conexión en Chile (SHOA/SNAM y el canal
+de Telegram de SENAPRED). Cada canal se probó con unas
 pocas peticiones GET de solo lectura, identificadas con un User-Agent
 genérico (`sismos-cl/0.1`). Este documento separa lo **verificado** de lo
 **incierto**. Las fuentes de sismos (CSN, USGS) están en
@@ -9,9 +11,13 @@ genérico (`sismos-cl/0.1`). Este documento separa lo **verificado** de lo
 | Fuente | Módulo | Formato | Estado hoy |
 |---|---|---|---|
 | PTWC (NOAA) | `sismos_cl/fuentes/ptwc.py` | Atom + CAP 1.2 + JSON | **Funciona** |
-| SENAPRED | `sismos_cl/fuentes/senapred.py` | CAP vía WMO Alert Hub | Canal registrado, **sin publicar** |
+| SENAPRED (CAP) | `sismos_cl/fuentes/senapred.py` | CAP vía WMO Alert Hub | Canal registrado, **sin publicar** |
+| SENAPRED (Telegram) | `sismos_cl/fuentes/senapred_telegram.py` | HTML de `t.me/s/SenapredChile` (texto libre) | **Funciona** (heurístico) |
 | DMC (meteorología) | `sismos_cl/fuentes/dmc.py` | RSS + CAP 1.2 | **Funciona** |
-| SHOA / SNAM | `sismos_cl/fuentes/shoa.py` | — | **No disponible** (stub) |
+| SHOA / SNAM | `sismos_cl/fuentes/shoa.py` | HTML de `snamchile.cl` | **Funciona solo desde Chile** (403 desde el extranjero) |
+
+Todas salvo PTWC son **opcionales**: no están en las fuentes por defecto y se
+activan con `Config(fuentes=(...))` o `SISMOS_FUENTES`.
 
 Ninguna de estas fuentes reemplaza los canales oficiales. En Chile, el
 **SHOA** declara el estado de amenaza de tsunami y **SENAPRED** ordena las
@@ -109,9 +115,43 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 
 **Verificado.** `/wp-json/`, `/wp-json/wp/v2/posts`, `?rest_route=`, `/feed/` y `?feed=rss2` devuelven la portada en HTML: la API REST y los feeds están desactivados. La portada no contiene alertas. `robots.txt` apunta a sitemaps de un servidor `qa2`. No sirve como canal.
 
-### 2.4 Otros
+### 2.4 Canal oficial de Telegram: `senapred_telegram`
 
-- **Redes sociales** (X, Telegram `t.me/SenapredChile`, canal de WhatsApp): SENAPRED difunde las alertas ahí, pero no hay acceso legible por máquina sin las API (de pago o restringidas) de cada plataforma. No se usan.
+**Verificado el 23-nov-2026. Funciona, con extracción heurística.**
+
+- **URL:** `https://t.me/s/SenapredChile`, la vista web pública del canal oficial. Es HTML servido sin cuenta, sin API y sin clave; `t.me` no tiene un `robots.txt` restrictivo. Trae los ~20 mensajes más recientes.
+- **Estructura:** cada mensaje es `<div class="tgme_widget_message ..." data-post="SenapredChile/1696">`. El texto está en `.tgme_widget_message_text`, con `<br/>`, enlaces y hashtags (`<a href="?q=%23Ovalle">#Ovalle</a>`). La hora viene en `<time datetime="2026-11-15T00:02:01+00:00">` (UTC).
+- **Filtro:** solo cuentan los mensajes **operativos**. Deben traer "🔴 #SENAPREDInforma" o "¡ATENCIÓN!", o declarar una Alerta Roja/Amarilla/Temprana Preventiva "para" un lugar. Además deben tener una acción o una cancelación reconocible. Se ignoran las campañas y los posts educativos (#YoMePreparo, #SENAPREDPreviene, #JuntosPrevenimos, "Recuerda que...", "¿Sabes...?"), los videos y los balances. En la muestra real, 14 de 20 mensajes son operativos.
+- **Mapeo:**
+  - `identificador` = `data-post` (`SenapredChile/1696`); `url` = `https://t.me/SenapredChile/1696`.
+  - `nivel` es la acción, de mayor a menor severidad (`extra["severidad"]` 5..1):
+
+    | Texto | `nivel` | severidad |
+    |---|---|---|
+    | "se solicita EVACUAR", "evacuación" | `evacuar` | 5 |
+    | "Alerta Roja" | `roja` | 4 |
+    | "Alerta Amarilla" | `amarilla` | 3 |
+    | "Alerta Temprana Preventiva" | `temprana_preventiva` | 2 |
+    | "EVITE/EVITA...", "precaución", "no acercarse" | `precaucion` | 1 |
+    | "se cancela ..." | `cancelacion` (estado `CANCELADA`) | — |
+
+  - `extra["amenaza"]`: `tsunami`, `volcanica`, `incendio_forestal`, `remocion_en_masa` (también aluvión y derrumbe), `crecida` (también desborde y riberas) u `otra`.
+  - `tipo`: `TSUNAMI` para tsunami, `INCENDIO` para incendio forestal, `EVACUACION` para otras amenazas con orden de evacuar, y `EMERGENCIA` en el resto. No se crearon tipos nuevos.
+  - Comunas: lo que sigue a "comuna(s) de" (`senapred.comunas_en`), con los hashtags pasados a nombre legible (`#AltodelCarmen` → "Alto del Carmen", `#MontePatria` → "Monte Patria"). Es una heurística: separa por mayúsculas y despega "de/del/los/las" pegados.
+  - Regiones: solo lo que sigue a "Región de ..." (con `senapred.REGIONES`). Así "riberas de los Ríos" no se toma como la Región de Los Ríos.
+  - `extra["sae"]`: el mensaje dice que se activó la mensajería SAE.
+  - Sin coordenadas: el `Area` lleva solo regiones y comunas por nombre. Para saber a qué puntos de interés afecta, `relevancia` usa los límites comunales empaquetados (`sismos_cl.division`, datos de la BCN): cada comuna nombrada se trata como su polígono y la comuna/región de cada punto se deduce de su lat/lng si no trae etiquetas. Si el área solo nombra regiones, coincide por región.
+  - Atribución: "SENAPRED (canal oficial de Telegram)".
+- **Limitaciones:**
+  - Telegram no tiene ciclo de vida estructurado (ni `references` ni cancelaciones formales). Cada mensaje es una alerta que **vence sola**: `vigente_hasta` = hora del mensaje + `vigencia` (12 h por omisión, configurable). Pasado ese plazo ya no se devuelve y el almacén deja de contarla como vigente.
+  - Un mensaje de cancelación ("Se cancela Alerta Roja para la comuna de X...") sale `CANCELADA`. Además referencia a los mensajes anteriores de la misma página con la misma amenaza y comuna (o región) y, si lo dice, el mismo nivel. Es una heurística.
+  - El texto es libre: un cambio de redacción puede dejar un mensaje fuera del filtro o con la amenaza `otra`. La `url` siempre lleva al original.
+  - La vista web solo trae los últimos mensajes. Tras un corte largo se pueden perder mensajes intermedios.
+- Intervalo sugerido: 120 s.
+
+### 2.5 Otros
+
+- **Otras redes sociales** (X, canal de WhatsApp): no hay acceso legible por máquina sin las API (de pago o restringidas) de cada plataforma. No se usan.
 - **ArcGIS:** no se encontró ningún servicio REST público de SENAPRED con alertas vigentes. **Incierto:** podría existir en visores no indexados.
 
 ## 3. DMC: Dirección Meteorológica de Chile
@@ -130,23 +170,53 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 
 ## 4. SHOA / SNAM (Sistema Nacional de Alarma de Maremotos)
 
-**No disponible.**
+**Verificado el 23-nov-2026 desde una conexión en Chile. Funciona solo desde Chile.**
 
-- `https://www.shoa.cl` y `https://www.snamchile.cl` responden
-  **`403 Forbidden`** (balanceador AWS) a clientes automatizados, incluso para
-  `robots.txt`. Probablemente filtran por país de origen o por tipo de cliente.
-  **No se intentó eludir el bloqueo**, por ejemplo simulando un navegador.
-- No se encontró ningún canal legible por máquina documentado (CAP, RSS o JSON). SHOA tampoco figura en WMO Alert Hub. Los boletines (numerados, con estado por zona del territorio y horas estimadas de arribo) se difunden en la web, en redes sociales y a SENAPRED.
-- **Estados oficiales:** Informativo, Precaución, Alerta, Alarma, Cancelación.
-  Están en `shoa.ESTADOS` para cuando haya canal.
-- `FuenteShoa.consultar()` **siempre lanza `FuenteNoDisponible`** con la explicación.
-- **Incierto:** desde una IP chilena el sitio podría responder. Aun así, raspar HTML de una autoridad de alarma sin acuerdo no es recomendable: un cambio de diseño rompería el aviso justo cuando más importa.
+- **Bloqueo geográfico:** el `403 Forbidden` del 22-nov se debía a que la consulta venía desde fuera de Chile. Desde Chile, `https://www.snamchile.cl/` responde normalmente y su `robots.txt` es `User-agent: * / Allow: /`. Fuera de Chile la fuente lanza `FuenteNoDisponible` con el mensaje "snamchile.cl ... solo responde desde Chile".
+- **Incierto: filtro por tipo de cliente.** El mismo 23-nov (18:02 UTC), desde otra IP chilena, `curl` y `urllib` recibieron `403` del balanceador AWS (`awselb/2.0`), incluso para `robots.txt`. Puede que el balanceador filtre también clientes automatizados o ciertos rangos de IP. **No se intentó eludirlo** (por ejemplo simulando un navegador). Si pasa, la fuente queda no disponible y `ptwc` sigue como respaldo.
+- **No se usa `www.shoa.cl`**, porque su `robots.txt` prohíbe todo.
+- **Portada** `https://www.snamchile.cl/`: tabla HTML generada en el servidor con los últimos eventos (sismos de magnitud 5 o más). Una fila por evento, la más reciente primero y en negrita. Columnas:
+  - "Fecha Hora Chile Continental Evento": `dd-mm-AAAA HH:MM`, hora de Chile continental. Se convierte a UTC con `zoneinfo` (`America/Santiago`).
+  - "Referencia Geográfica".
+  - "Fecha Hora Boletín": la hora del último boletín.
+  - "Estado", p. ej. "INFORMATIVO PARA LAS COSTAS DE CHILE". Puede traer una línea por zona.
+  - "Ver Boletín": un enlace por boletín, `onclick='modalBol(3540, "...")'`. El número es el id del boletín y el texto del enlace es su número dentro del evento.
+  - "Mapa": `onclick="modalMapa(lat, lon, 'referencia', magnitud, 'fecha', 'fuente')"`.
+- **Detalle** `https://www.snamchile.cl/boletin.php?idBol=<id>`: HTML breve con el estado, `BOLETIN: 001`, el evento, la magnitud, la evaluación (p. ej. "LAS CARACTERISTICAS DEL SISMO NO REUNEN LAS CONDICIONES NECESARIAS PARA GENERAR UN TSUNAMI EN LAS COSTAS DE CHILE"), la hora local y UTC, la fuente sísmica y lat/lon en grados y minutos.
+- **Mapeo (`FuenteShoa`):**
+  - `tipo=TSUNAMI`, `extra["autoridad"]="SHOA"`.
+  - `identificador` = `snam-<id del primer boletín del evento>`, estable durante todo el evento. Cada boletín nuevo actualiza la misma alerta en el almacén.
+  - `nivel` sale del texto de estado. Si hay varias zonas, gana el nivel más alto:
+
+    | Estado SNAM | `nivel` | `estado` | `extra["amenaza"]` |
+    |---|---|---|---|
+    | Informativo | `informativo` | `VIGENTE` (`ACTUALIZACION` desde el boletín 2) | `False` |
+    | Precaución | `precaucion` | igual | `True` |
+    | Alerta | `alerta` | igual | `True` |
+    | Alarma | `alarma` | igual | `True` |
+    | Cancelación | `cancelacion` | `CANCELADA` | `False` |
+
+    Una cancelación parcial ("se cancela la alarma y se mantiene precaución...") queda con el nivel que se mantiene, no como cancelada.
+  - `areas`: el epicentro como círculo de radio 0 (`(lat, lng, 0.0)`) con la referencia geográfica como descripción. El SNAM no publica la zona afectada como geometría; `extra["estados_zona"]` lleva las líneas del estado.
+  - `extra`: `magnitud`, `epicentro`, `referencia`, `fuente_sismica`, `hora_evento` (UTC), `numero_boletin`, `boletin_id`, `boletines` (ids) y `evaluacion`.
+  - `descripcion` es el texto de la evaluación y `url` es el detalle del último boletín.
+  - `emitida` es la hora del último boletín. `vigente_hasta` = último boletín + `vigencia` (24 h), porque el estado Informativo no tiene boletín de cierre.
+- **Carga sobre el sitio:**
+  - La portada se pide cada 60 s.
+  - El detalle (`boletin.php`) se pide **una sola vez por boletín**, solo para el último boletín de cada evento dentro de `ventana` (24 h por omisión), con un tope de `max_detalles=3` por consulta.
+  - Se guarda en caché en memoria. Si falla, se reintenta en la consulta siguiente.
+- **Robustez:** el parser es `html.parser` de la biblioteca estándar más expresiones regulares, y tolera el HTML mal cerrado del sitio. Las columnas se ubican por el texto de la cabecera, con el orden conocido como respaldo. Si la tabla no aparece, o si trae filas y ninguna se puede leer, se lanza `FuenteNoDisponible` ("¿cambió el sitio?"), nunca otra excepción. Un detalle ilegible solo deja la alerta sin evaluación.
+- **Incierto:**
+  - El formato de los estados de amenaza real (Precaución, Alerta, Alarma, Cancelación, por zona) se probó con una portada **sintética**: en la muestra real solo hay "Informativo".
+  - El sitio no publica términos de uso: se consulta con moderación y se cita al SHOA.
+  - Raspar HTML es frágil. Hay que mantener `ptwc` como respaldo y pedir al SHOA un canal legible por máquina (ver la solicitud al final).
 
 ---
 
 ## Pruebas
 
 - `tests/test_fuentes_alertas.py` y `tests/test_fuentes_alertas_bordes.py`: 50 pruebas, sin red, con un cliente HTTP falso que también simula respuestas 304, cortes de red y secuencias de respuestas.
+- `tests/test_fuentes_alertas_chile.py`: SHOA/SNAM y Telegram de SENAPRED. Cubre el parseo de la portada y del detalle, el mapeo de niveles, la caché de detalles, el 403, el HTML cambiado o sin tabla, el filtro de posts educativos, los hashtags de comunas, la cancelación y el ciclo de vida en el almacén.
 - Los casos borde cubren:
   - XML con DTD tras relleno o en UTF-16, y XML demasiado grande.
   - Fechas RFC 822 con `-0000`.
@@ -157,12 +227,13 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 - Muestras en `tests/fixtures/alertas/`:
   - Reales y públicas: PTWC (WECA42 info, WEPA42 de Chile 2026-05-25, WEPA40 de amenaza 1 y 3 de 2026-07-17, final sin `<info>` de 2024-01-01, JSON de zonas, boletín final), el RSS y un CAP del Alert Hub de SENAPRED (con los correos personales anonimizados), y el RSS y un CAP de la DMC.
   - Las firmas XML se quitaron y la DMC quedó con un solo polígono.
-  - `senapred_cap_sintetico_*.xml` son **sintéticos**, y lo dicen.
-- `scripts/probar_fuentes.py`: consulta real única a cada fuente e imprime un resumen. **No se ejecuta en CI.** Uso: `python scripts/probar_fuentes.py [ptwc|senapred|dmc|shoa]`. Resultado del 22-nov-2026:
+  - Reales del 23-nov-2026: `snam_portada.html` (recortada a la tabla), `snam_boletin_3540.html` y `telegram_senapred.html` (solo los mensajes, sin SVG).
+  - `senapred_cap_sintetico_*.xml`, `snam_portada_sintetica.html` y `telegram_senapred_sintetico.html` son **sintéticos**, y lo dicen.
+- `scripts/probar_fuentes.py`: consulta real única a cada fuente e imprime un resumen. **No se ejecuta en CI.** Uso: `python scripts/probar_fuentes.py [ptwc|senapred|senapred_telegram|dmc|shoa]`. Resultado del 22-nov-2026:
   - PTWC: 1 boletín (WECA42, Caribe).
   - SENAPRED: 0.
   - DMC: 5 avisos.
-  - SHOA: no disponible.
+  - SHOA: no disponible (desde fuera de Chile; el 23-nov, desde Chile, la portada respondió).
 
 ## Solicitudes de autorización sugeridas
 
@@ -210,9 +281,9 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 > legible por máquina (por ejemplo CAP, RSS o JSON) con el estado de amenaza
 > de tsunami vigente por zona (Informativo, Precaución, Alerta, Alarma,
 > Cancelación). También quisiera saber si existe autorización para
-> consultarlo de forma automatizada y moderada. Actualmente
-> www.snamchile.cl y www.shoa.cl rechazan las consultas automatizadas
-> (HTTP 403).
+> consultarlo de forma automatizada y moderada. Actualmente la
+> biblioteca lee la tabla pública de boletines de www.snamchile.cl (una
+> consulta por minuto), que solo responde desde Chile.
 >
 > Agradezco su tiempo y quedo atento a sus indicaciones sobre condiciones de
 > uso y atribución.

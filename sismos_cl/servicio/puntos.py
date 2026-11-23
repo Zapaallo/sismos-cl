@@ -9,7 +9,9 @@ JSON: una lista de objetos (o ``{"puntos": [...]}``)::
 CSV (con encabezado; separador coma o punto y coma): columnas ``id, nombre,
 lat, lng`` obligatorias, ``magnitud_min`` y ``radio_km`` opcionales; cualquier
 otra columna pasa a ``etiquetas`` (``1/0, si/no, true/false`` se leen como
-booleanos, así ``costero`` funciona para la regla de tsunami).
+booleanos, así ``costero`` funciona para la regla de tsunami). Las etiquetas
+opcionales ``region`` y ``comuna`` (varias separadas por ``|``) sirven para
+las alertas que solo nombran la región o comuna (ver ``relevancia``).
 
 ``proveedor_archivo(ruta)`` devuelve una función que el motor relee cada
 ``recarga_puntos_s``: editar el archivo no requiere reiniciar.

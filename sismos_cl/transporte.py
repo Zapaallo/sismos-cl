@@ -18,7 +18,10 @@ from typing import Any, Protocol
 from sismos_cl import __version__
 from sismos_cl.fuentes.base import FuenteNoDisponible
 
-USER_AGENT = f"sismos-cl/{__version__} (+https://github.com/Zapaallo/sismos-cl)"
+# Formato estándar de bots ("compatible; nombre/versión; +url"): identifica
+# al cliente con honestidad y es el que aceptan balanceadores que rechazan
+# agentes sin ese formato (p. ej. snamchile.cl).
+USER_AGENT = f"Mozilla/5.0 (compatible; sismos-cl/{__version__}; +https://github.com/Zapaallo/sismos-cl)"
 
 
 @dataclass(frozen=True)
