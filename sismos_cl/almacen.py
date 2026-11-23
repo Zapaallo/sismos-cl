@@ -335,15 +335,18 @@ class Sesion:
         return CambioReporte(k, True, previos, retirado=r.eliminado, evento=evento)
 
     def registrar_presencia(self, fuente: str, presentes: set[str], desde: datetime,
-                            umbral: int) -> set[int]:
+                            umbral: int, magnitud_desde: float | None = None) -> set[int]:
         """Tras una consulta exitosa cuya lista está completa desde ``desde``:
         los reportes guardados de esa fuente que no vinieron suman una
-        ausencia; al llegar a ``umbral`` seguidas quedan retirados. Devuelve
-        los eventos de los reportes recién retirados."""
+        ausencia; al llegar a ``umbral`` seguidas quedan retirados. Con
+        ``magnitud_desde`` solo cuentan los reportes de magnitud ≥ ese valor
+        (los menores pueden haber caído bajo el piso del feed). Devuelve los
+        eventos de los reportes recién retirados."""
         eventos: set[int] = set()
         filas = self.c.execute(
-            "SELECT id_fuente, ausencias, evento FROM reportes WHERE fuente=? AND hora >= ? AND retirado=0",
-            (fuente, iso(desde)),
+            """SELECT id_fuente, ausencias, evento FROM reportes
+               WHERE fuente=? AND hora >= ? AND retirado=0 AND magnitud >= ?""",
+            (fuente, iso(desde), magnitud_desde if magnitud_desde is not None else -99.0),
         ).fetchall()
         for f in filas:
             if f["id_fuente"] in presentes:

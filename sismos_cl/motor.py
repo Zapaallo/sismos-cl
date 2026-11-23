@@ -77,6 +77,10 @@ FUENTES_DISPONIBLES: dict[str, tuple[str, str]] = {
 }
 
 
+# Solo se retira por ausencia lo que estaba al menos así de sobre el piso del feed.
+MARGEN_PISO_RETIRO = 0.5
+
+
 def crear_fuente(nombre: str, cliente=None) -> Fuente:
     """Crea una fuente por nombre (ver ``FUENTES_DISPONIBLES``)."""
     try:
@@ -255,7 +259,7 @@ class Motor:
                 salida.fallidas[fuente.nombre] = error
                 logger.warning("sismos: falló la fuente %s (%d seguidos): %s", fuente.nombre, fallos, error)
                 continue
-            recibidos.append((fuente.nombre, res))
+            recibidos.append((fuente, res))
             nuevos_estados[fuente.nombre] = replace(
                 estado, ultimo_intento=ahora, ultimo_ok=ahora, primer_ok=estado.primer_ok or ahora,
                 cubierto_hasta=ahora, error=None, fallos_consecutivos=0,
@@ -266,7 +270,7 @@ class Motor:
         with self.almacen.sesion() as s:
             semillas: list[Clave] = []
             eventos_extra: set[int] = set()
-            for nombre, res in recibidos:
+            for fuente, res in recibidos:
                 presentes: set[str] = set()
                 for r in res.reportes:
                     presentes.add(r.id_fuente)
@@ -281,8 +285,10 @@ class Motor:
                     eventos_extra |= cambio.eventos_previos
                 if res.ventana_desde is not None:
                     desde = max(res.ventana_desde, ahora - self._ventana_reciente())
-                    eventos_extra |= s.registrar_presencia(nombre, presentes, desde,
-                                                           self.config.ausencias_para_retirar)
+                    piso = getattr(fuente, "magnitud_minima_feed", None)
+                    eventos_extra |= s.registrar_presencia(
+                        fuente.nombre, presentes, desde, self.config.ausencias_para_retirar,
+                        piso + MARGEN_PISO_RETIRO if piso is not None else None)
                 for a in res.alertas:
                     fila = s.guardar_alerta(a, ahora)
                     if fila is not None:
@@ -374,19 +380,24 @@ class Motor:
     def _reevaluar_recientes(self, s: Sesion, puntos: Sequence[PuntoInteres], ahora: datetime,
                              excluir: set[int]) -> list[dict]:
         """Tras cambiar los puntos: re-avisa eventos recientes ya avisados cuyo
-        conjunto de afectados crece."""
+        conjunto de afectados crece, y avisa como ``nuevo`` los que no tenían
+        aviso si ahora cumplen una regla y siguen dentro de la antigüedad máxima."""
         avisos = []
         prioridad = self.parametros.prioridad
         for ev, grupo in sorted(s.eventos_recientes(ahora - self._ventana_reciente()).items()):
             if ev in excluir:
                 continue
             anterior = s.ultimo_estado_avisado(ev)
-            if anterior is None:
-                continue
             decision = reglas.evaluar(grupo, puntos, self.reglas, ahora)
-            if decision is None or not ({a.punto_id for a in decision.afectados} - anterior.afectados):
+            if decision is None:
                 continue
             principal = correlacion.principal(grupo, prioridad)
+            if anterior is None:
+                if not decision.omitido and not s.tiene_aviso(ev):
+                    avisos.append(s.insertar_aviso(ev, TIPO_NUEVO, decision, principal, grupo, ahora))
+                continue
+            if not ({a.punto_id for a in decision.afectados} - anterior.afectados):
+                continue
             avisos.append(s.insertar_aviso(ev, TIPO_ACTUALIZACION, decision, principal, grupo, ahora,
                                            "afectados"))
         return avisos

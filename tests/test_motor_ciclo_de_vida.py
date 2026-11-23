@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from apoyo import AHORA, SANTIAGO, VALPARAISO, FuenteFalsa, reporte
+from apoyo import AHORA, ANTOFAGASTA, SANTIAGO, VALPARAISO, FuenteFalsa, reporte
 
 from sismos_cl.config import Config
 from sismos_cl.modelos import Alerta, EstadoAlerta, TipoAlerta
@@ -216,3 +216,56 @@ def test_cambio_de_puntos_no_toca_eventos_viejos(almacen, reloj):
     m.paso()
     reloj.avanzar(hours=7)
     assert m.actualizar_puntos([VALPARAISO, PuntoInteres("lsr", "Los Vilos", -31.91, -71.51)]) == []
+
+
+# --- Piso de magnitud del feed ----------------------------------------------------------------
+
+def test_no_se_retira_por_ausencia_lo_que_pudo_caer_bajo_el_piso_del_feed(almacen, reloj):
+    chico = reporte("usgs", "chico", mag=2.8)                       # < 2.5 + 0.5: no se retira
+    grande = reporte("usgs", "grande", lat=-20.0, lng=-70.0, mag=5.0)
+    fuente = FuenteFalsa("usgs", [chico, grande])
+    fuente.magnitud_minima_feed = 2.5
+    con_ventana(fuente, reloj)
+    m = motor(almacen, [fuente], reloj, magnitud_minima=2.5)
+    m.paso()
+    fuente.reportes = []
+    for _ in range(5):
+        reloj.avanzar(seconds=60)
+        con_ventana(fuente, reloj)
+        m.paso()
+    retirados = {r.id_fuente: r.eliminado for r, _ in almacen.reportes()}
+    assert retirados == {"chico": False, "grande": True}
+
+    # Un borrado explícito retira siempre, sin importar la magnitud.
+    reloj.avanzar(seconds=60)
+    fuente.reportes = [replace(chico, eliminado=True)]
+    m.paso()
+    assert {r.id_fuente: r.eliminado for r, _ in almacen.reportes()}["chico"] is True
+
+
+def test_piso_del_feed_usgs_segun_nivel():
+    from sismos_cl.fuentes.usgs import FuenteUSGS
+    assert FuenteUSGS(nivel="2.5").magnitud_minima_feed == 2.5
+    assert FuenteUSGS(nivel="4.5").magnitud_minima_feed == 4.5
+    assert FuenteUSGS(nivel="all").magnitud_minima_feed is None
+    assert FuenteUSGS(nivel="significant").magnitud_minima_feed == float("inf")
+
+
+# --- Punto nuevo cerca de un evento reciente sin aviso ------------------------------------------
+
+def test_punto_nuevo_cerca_de_un_evento_reciente_sin_aviso_avisa_nuevo(almacen, reloj):
+    sismo = reporte(lat=-32.0, lng=-71.8, mag=5.0, profundidad=10)
+    m = motor(almacen, [FuenteFalsa("usgs", [sismo])], reloj, puntos=[ANTOFAGASTA])
+    assert m.paso().avisos == []                   # lejos de Antofagasta
+    reloj.avanzar(minutes=20)
+    (aviso,) = m.actualizar_puntos([ANTOFAGASTA, PuntoInteres("lsr", "Los Vilos", -31.91, -71.51)])
+    assert (aviso["tipo"], aviso["regla"]) == ("nuevo", "cercano")
+    assert [a["punto_id"] for a in aviso["afectados"]] == ["lsr"]
+
+
+def test_punto_nuevo_fuera_de_los_60_min_no_avisa_nuevo(almacen, reloj):
+    sismo = reporte(lat=-32.0, lng=-71.8, mag=5.0, profundidad=10)
+    m = motor(almacen, [FuenteFalsa("usgs", [sismo])], reloj, puntos=[ANTOFAGASTA])
+    m.paso()
+    reloj.avanzar(minutes=70)
+    assert m.actualizar_puntos([ANTOFAGASTA, PuntoInteres("lsr", "Los Vilos", -31.91, -71.51)]) == []

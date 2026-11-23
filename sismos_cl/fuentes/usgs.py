@@ -102,6 +102,12 @@ class FuenteUSGS(Fuente):
                  reloj: Callable[[], datetime] = _ahora):
         self.cliente = cliente or ClienteHttp()
         self.nivel = nivel   # "significant", "4.5", "2.5", "1.0", "all"
+        try:
+            self.magnitud_minima_feed = float(nivel)
+        except ValueError:
+            # "all": sin piso. "significant": no es un piso de magnitud (entra
+            # y sale según su puntaje), así que nunca se retira por ausencia.
+            self.magnitud_minima_feed = None if nivel == "all" else float("inf")
         self.reloj = reloj
         self._cache = CacheCondicional()
 

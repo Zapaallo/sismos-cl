@@ -59,6 +59,7 @@ class FuenteFalsa(Fuente):
         self.alertas: list = []
         self.caida = False
         self.ventana_desde: datetime | None = None   # para simular retiros
+        self.magnitud_minima_feed: float | None = None
         self.al_consultar = al_consultar
         self.desdes: list[datetime | None] = []
 

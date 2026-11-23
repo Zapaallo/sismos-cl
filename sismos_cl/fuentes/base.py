@@ -33,6 +33,11 @@ class Fuente(ABC):
     nombre: str = "fuente"
     # Intervalo sugerido entre consultas, en segundos.
     intervalo_s: float = 60.0
+    # Magnitud mínima que publica el origen (p. ej. 2.5 en el feed USGS). Un
+    # reporte revisado por debajo desaparece del feed sin haber sido borrado,
+    # así que el motor solo lo retira por ausencia si su última magnitud es
+    # >= piso + 0.5. None = el origen publica todo (sin piso).
+    magnitud_minima_feed: float | None = None
 
     @abstractmethod
     def consultar(self, desde: datetime | None = None) -> Resultado:
