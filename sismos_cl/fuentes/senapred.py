@@ -27,7 +27,6 @@ consigue otro canal (p. ej. un feed CAP propio), basta con pasar
 from __future__ import annotations
 
 import re
-import unicodedata
 
 from sismos_cl.fuentes.cap import (
     DocumentoCap,
@@ -37,6 +36,7 @@ from sismos_cl.fuentes.cap import (
     cap_a_alerta,
 )
 from sismos_cl.modelos import Alerta, Area, EstadoAlerta, TipoAlerta
+from sismos_cl.texto import plano as _plano
 
 FUENTE = "senapred"
 ATRIBUCION = "SENAPRED - Servicio Nacional de Prevención y Respuesta ante Desastres"
@@ -73,14 +73,6 @@ _RE_COMUNAS = re.compile(
     r"comunas?\s+de\s+(.+?)(?:[.;:]|\s+(?:por|ante|debido|en\s+la\s+region|region|provincia)\b|$)",
     re.I,
 )
-
-
-def _plano(texto: str | None) -> str:
-    if not texto:
-        return ""
-    t = unicodedata.normalize("NFKD", texto)
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return " ".join(t.lower().replace("’", "'").split())
 
 
 def nivel_senapred(*textos: str | None) -> str | None:

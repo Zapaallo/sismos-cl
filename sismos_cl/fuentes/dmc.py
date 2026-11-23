@@ -7,15 +7,16 @@ CAP 1.2 en español con polígonos por zona.
 
 Es el único feed CAP oficial chileno que hoy funciona; se incluye porque los
 eventos meteorológicos severos (sistemas frontales, calor extremo, viento)
-suelen anteceder alertas de SENAPRED. Tipo ``OTRA``; el nivel es la
+suelen anteceder alertas de SENAPRED. Tipo ``METEOROLOGICA``; el nivel es la
 categoría del RSS: ``aviso`` < ``alerta`` < ``alarma``.
 """
 
 from __future__ import annotations
 
 from sismos_cl.fuentes.cap import DocumentoCap, EntradaFeed, FuenteFeedCap, area_a_modelo, cap_a_alerta
-from sismos_cl.fuentes.senapred import _plano, regiones_en
+from sismos_cl.fuentes.senapred import regiones_en
 from sismos_cl.modelos import Alerta, TipoAlerta
+from sismos_cl.texto import plano as _plano
 
 FUENTE = "dmc"
 ATRIBUCION = "Dirección Meteorológica de Chile (meteochile.gob.cl)"
@@ -39,7 +40,7 @@ def convertir_cap(doc: DocumentoCap, entrada: EntradaFeed | None = None) -> Aler
         # areaDesc: "Magallanes: Cordillera Austral Sur"
         areas.append(area_a_modelo(a, regiones=regiones_en((a.descripcion or "").split(":")[0])))
     titulo = (entrada.titulo if entrada and entrada.titulo else None) or (info.titular if info else None)
-    return cap_a_alerta(doc, FUENTE, TipoAlerta.OTRA, nivel=nivel, areas=tuple(areas), titulo=titulo,
+    return cap_a_alerta(doc, FUENTE, TipoAlerta.METEOROLOGICA, nivel=nivel, areas=tuple(areas), titulo=titulo,
                         extra={"categoria_feed": entrada.categoria if entrada else None,
                                "categoria": "meteorologica"})
 
