@@ -23,8 +23,7 @@ VOLUME ["/datos"]
 USER sismos
 EXPOSE 8000
 
-# /salud responde 200 mientras el proceso vive (aunque una fuente esté caída).
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('SISMOS_PORT', '8000') + '/salud', timeout=4)"]
+# Sano = /salud responde y el hilo del motor sigue vivo (una fuente caída no lo hace "unhealthy").
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3   CMD ["python", "-c", "import json, os, sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('SISMOS_PORT', '8000') + '/salud', timeout=4); sys.exit(0 if json.load(r).get('motor_activo') else 1)"]
 
 CMD ["sismos-cl", "servir"]

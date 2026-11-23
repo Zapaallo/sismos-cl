@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import hmac
 import inspect
 import logging
-import re
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -35,8 +35,9 @@ from sismos_cl.reglas import PuntoInteres
 from sismos_cl.servicio.ajustes import AjustesServicio
 from sismos_cl.servicio.difusion import SALUD, CursorSSE, Difusor, Mensaje, Puente, flujo_sse
 from sismos_cl.servicio.puntos import proveedor_archivo
-from sismos_cl.servicio.registro import Registro, a_plano, codificar_cursor, decodificar_cursor
-from sismos_cl.servicio.webhooks import ColaWebhooks, Enviador, enviar_urllib
+from sismos_cl.servicio.redaccion import redactar
+from sismos_cl.servicio.registro import ENTERO_MAX, Registro, a_plano, codificar_cursor, decodificar_cursor
+from sismos_cl.servicio.webhooks import ColaWebhooks, Enviador, crear_enviador, leer_redes
 
 logger = logging.getLogger(__name__)
 
@@ -45,19 +46,17 @@ Autenticador = Callable[[Request], Any]
 OrigenPuntos = Sequence[PuntoInteres] | Callable[[], Iterable[PuntoInteres]]
 
 _ANONIMO = object()
-_QUERY_EN_URL = re.compile(r"\?[^\s'\"<>]*")
-_CLAVES = re.compile(r"(?i)\b(key|token|secret|password|map_key|apikey|api_key)=[^\s&'\"]+")
+# Tiempos de apagado (s): la suma queda bajo el stop_grace_period del compose (30 s).
+DETENER_MOTOR_S = 10.0
+DETENER_WEBHOOKS_S = 5.0
 
 
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _redactar(texto: str | None) -> str | None:
-    """Los errores de fuentes pueden traer URLs con claves: se quitan las queries."""
-    if not texto:
-        return texto
-    return _CLAVES.sub(r"\1=***", _QUERY_EN_URL.sub("?…", texto))[:300]
+def _digest(texto: str) -> bytes:
+    return hashlib.sha256(texto.encode("utf-8")).digest()
 
 
 class Acuse(BaseModel):
@@ -98,13 +97,16 @@ def crear_app(
     almacen = motor.almacen
     registro = Registro(almacen)
     webhooks = ColaWebhooks(
-        registro, ajustes.webhooks, ajustes.webhook_secreto, enviar=enviar_webhook or enviar_urllib,
+        registro, ajustes.webhooks, ajustes.webhook_secreto,
+        enviar=enviar_webhook or crear_enviador(leer_redes(ajustes.webhook_redes_permitidas)),
         reloj=reloj, max_intentos=ajustes.webhook_max_intentos, espera_base_s=ajustes.webhook_espera_base_s,
         espera_max_s=ajustes.webhook_espera_max_s, timeout_s=ajustes.webhook_timeout_s)
     difusor = Difusor(ajustes.sse_cola_max)
     puente = Puente(registro, difusor, webhooks, reloj)
     motor.suscribir_avisos(puente.al_avisar)
     motor.suscribir_alertas(puente.al_alertar)
+    # Lo que el motor confirmó y el servicio no alcanzó a registrar (caída).
+    puente.reconciliar()
 
     def salud() -> dict:
         fuentes_salud = {}
@@ -112,7 +114,7 @@ def crear_app(
             fuentes_salud[nombre] = {
                 "ultimo_ok": s["ultimo_ok"], "ultimo_intento": s["ultimo_intento"],
                 "proximo_intento": s["proximo_intento"], "atrasada": s["atrasada"],
-                "fallos_consecutivos": s["fallos_consecutivos"], "error": _redactar(s["error"]),
+                "fallos_consecutivos": s["fallos_consecutivos"], "error": redactar(s["error"]),
                 "atribucion": s["atribucion"],
             }
         if not fuentes_salud or all(f["ultimo_ok"] is None for f in fuentes_salud.values()):
@@ -137,7 +139,8 @@ def crear_app(
                 tuple(sorted((n, f["atrasada"], f["fallos_consecutivos"] > 0) for n, f in s["fuentes"].items())))
 
     async def vigilar() -> None:
-        """Emite ``salud`` cuando cambia, y purga el registro del servicio cada hora."""
+        """Emite ``salud`` cuando cambia, reconcilia el registro (red de seguridad
+        si falló un callback) y lo purga cada hora."""
         anterior = None
         ultima_purga = 0.0
         loop = asyncio.get_running_loop()
@@ -147,6 +150,7 @@ def crear_app(
                 if anterior is not None and firma_salud(s) != anterior:
                     difusor.difundir(Mensaje(SALUD, None, s))
                 anterior = firma_salud(s)
+                await asyncio.to_thread(puente.reconciliar)
                 if loop.time() - ultima_purga >= 3600:
                     await asyncio.to_thread(registro.purgar, reloj(), ajustes.retencion_registro_dias)
                     ultima_purga = loop.time()
@@ -156,7 +160,7 @@ def crear_app(
 
     @asynccontextmanager
     async def ciclo(_app: FastAPI):
-        difusor.vincular(asyncio.get_running_loop())
+        difusor.vincular(asyncio.get_running_loop(), puente.cursor_actual())
         webhooks.iniciar()
         if iniciar_motor:
             motor.iniciar()
@@ -164,12 +168,13 @@ def crear_app(
         try:
             yield
         finally:
+            difusor.cerrar()   # por si el servidor no avisó antes (ver cli.Servidor)
             tarea.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await tarea
             if iniciar_motor:
-                await asyncio.to_thread(motor.detener)
-            await asyncio.to_thread(webhooks.detener)
+                await asyncio.to_thread(motor.detener, DETENER_MOTOR_S)
+            await asyncio.to_thread(webhooks.detener, DETENER_WEBHOOKS_S)
             difusor.desvincular()
 
     app = FastAPI(title="sismos-cl", version=__version__, lifespan=ciclo,
@@ -180,12 +185,23 @@ def crear_app(
     app.state.difusor = difusor
     app.state.puente = puente
     app.state.salud = salud
+    if ajustes.cors_origenes:
+        from fastapi.middleware.cors import CORSMiddleware
+        app.add_middleware(CORSMiddleware, allow_origins=list(ajustes.cors_origenes), allow_credentials=False,
+                           allow_methods=["GET", "POST"],
+                           allow_headers=["Authorization", "Content-Type", "Last-Event-ID"])
 
     # --- Autenticación ---------------------------------------------------------
 
-    async def _usuario(request: Request) -> Any:
+    autenticar_async = autenticar is not None and inspect.iscoroutinefunction(autenticar)
+
+    async def _usuario(request: Request, token_en_url: bool = False) -> Any:
         if autenticar is not None:
-            usuario = autenticar(request)
+            # Un autenticador síncrono puede hacer E/S: se corre fuera del event loop.
+            if autenticar_async:
+                usuario = await autenticar(request)
+            else:
+                usuario = await asyncio.to_thread(autenticar, request)
             if inspect.isawaitable(usuario):
                 usuario = await usuario
             if usuario is None:
@@ -197,14 +213,18 @@ def crear_app(
         cabecera = request.headers.get("authorization", "")
         if cabecera[:7].lower() == "bearer ":
             dado = cabecera[7:].strip()
-        elif ajustes.sse_token_en_url and request.url.path == "/stream":
+        if not dado and token_en_url and ajustes.sse_token_en_url:
             dado = request.query_params.get("token", "")
-        if not dado or not hmac.compare_digest(dado.encode(), ajustes.token.encode()):
+        # Resúmenes de largo fijo: la comparación no filtra el largo del token.
+        if not dado or not hmac.compare_digest(_digest(dado), _digest(ajustes.token)):
             raise HTTPException(401, "no autorizado", headers={"WWW-Authenticate": "Bearer"})
         return "token"
 
     async def lector(request: Request) -> Any:
         return await _usuario(request)
+
+    async def lector_stream(request: Request) -> Any:
+        return await _usuario(request, token_en_url=True)
 
     async def escritor(request: Request) -> Any:
         usuario = await _usuario(request)
@@ -230,7 +250,7 @@ def crear_app(
         return a_plano({"eventos": eventos, "siguiente": codificar_cursor(siguiente)})
 
     @app.get("/eventos/{evento_id}", dependencies=[Depends(lector)])
-    def get_evento(evento_id: int) -> dict:
+    def get_evento(evento_id: int = Path(ge=1, le=ENTERO_MAX)) -> dict:
         evento = almacen.evento(evento_id)
         if evento is None:
             raise HTTPException(404, "evento no encontrado")
@@ -238,13 +258,17 @@ def crear_app(
         return a_plano(evento)
 
     @app.get("/avisos", dependencies=[Depends(lector)])
-    def get_avisos(desde_id: int | None = Query(None, ge=0), limite: int = Query(100, ge=1, le=500),
-                   sin_acusar: bool = False) -> dict:
-        avisos = almacen.avisos(despues_de=desde_id, limite=limite, sin_acusar=sin_acusar)
-        return a_plano({"avisos": avisos, "ultimo_id": almacen.ultimo_id_aviso()})
+    def get_avisos(desde_id: int | None = Query(None, ge=0, le=ENTERO_MAX),
+                   limite: int = Query(100, ge=1, le=500), sin_acusar: bool = False) -> dict:
+        # ``ultimo_id`` se lee antes y se descartan los avisos posteriores: la
+        # respuesta es una foto coherente aunque el motor inserte en medio.
+        ultimo = almacen.ultimo_id_aviso()
+        avisos = [a for a in almacen.avisos(despues_de=desde_id, limite=limite, sin_acusar=sin_acusar)
+                  if a["id"] <= ultimo]
+        return a_plano({"avisos": avisos, "ultimo_id": ultimo})
 
     @app.post("/avisos/{aviso_id}/acuse")
-    def post_acuse(aviso_id: int, cuerpo: Acuse | None = None,
+    def post_acuse(aviso_id: int = Path(ge=1, le=ENTERO_MAX), cuerpo: Acuse | None = None,
                    usuario: Any = Depends(escritor)) -> dict:  # noqa: B008 (closure: no sirve Annotated)
         por = (cuerpo.por if cuerpo and cuerpo.por else None) or str(usuario)
         if almacen.acusar_aviso(aviso_id, por, reloj()):
@@ -265,12 +289,14 @@ def crear_app(
             alertas = [a for a in alertas if a["tipo"] == tipo.value][:limite]
         return a_plano({"alertas": alertas})
 
-    @app.get("/stream", dependencies=[Depends(lector)])
-    async def get_stream(request: Request, desde: str | None = None) -> StreamingResponse:
-        # Last-Event-ID (reconexión automática del navegador) manda sobre ?desde=.
-        pedido = request.headers.get("last-event-id") or desde
+    @app.get("/stream", dependencies=[Depends(lector_stream)])
+    async def get_stream(request: Request, desde: str | None = Query(None, max_length=60)) -> StreamingResponse:
+        # Last-Event-ID (reconexión automática del navegador) manda sobre ?desde=; vacío = ausente.
+        pedido = (request.headers.get("last-event-id") or "").strip() or (desde or "").strip() or None
         if pedido:
             try:
+                if len(pedido) > 60:
+                    raise ValueError("cursor SSE demasiado largo")
                 CursorSSE.leer(pedido, CursorSSE())
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None

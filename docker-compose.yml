@@ -14,6 +14,8 @@ services:
       SISMOS_TOKEN: ${SISMOS_TOKEN:-}
       SISMOS_WEBHOOKS: ${SISMOS_WEBHOOKS:-}
       SISMOS_WEBHOOK_SECRETO: ${SISMOS_WEBHOOK_SECRETO:-}
+      # Destinos de webhooks no públicos permitidos (CIDR), p. ej. un receptor en la red interna.
+      SISMOS_WEBHOOK_REDES_PERMITIDAS: ${SISMOS_WEBHOOK_REDES_PERMITIDAS:-}
       # SISMOS_PUNTOS: /config/puntos.json
       # IPs del proxy cuyas cabeceras X-Forwarded-* se aceptan ("*" si el proxy es otro contenedor).
       SISMOS_PROXIES: ${SISMOS_PROXIES:-127.0.0.1}
@@ -27,7 +29,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 20s
+    # Apagado: cierre de streams + 5 s de uvicorn + 10 s del motor + 5 s de webhooks.
+    stop_grace_period: 30s
 
 volumes:
   sismos-datos:

@@ -20,8 +20,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -34,17 +35,30 @@ _NO = {"0", "false", "no"}
 _BOM = chr(0xFEFF)   # Excel guarda CSV UTF-8 con BOM
 
 
-def _opcional(valor: Any) -> float | None:
+def _numero(valor: Any, nombre: str, origen: str) -> float:
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        raise ValueError(f"{origen}: {nombre} no es un número ({valor!r})") from None
+    if not math.isfinite(n):
+        raise ValueError(f"{origen}: {nombre} debe ser finito")
+    return n
+
+
+def _opcional(valor: Any, nombre: str, origen: str) -> float | None:
     if valor is None or (isinstance(valor, str) and not valor.strip()):
         return None
-    return float(valor)
+    return _numero(valor, nombre, origen)
 
 
-def _punto(d: dict[str, Any], origen: str) -> PuntoInteres:
-    faltan = [c for c in _OBLIGATORIAS if d.get(c) in (None, "")]
+def _punto(d: Mapping[str, Any], origen: str) -> PuntoInteres:
+    faltan = [c for c in _OBLIGATORIAS if d.get(c) is None or not str(d.get(c)).strip()]
     if faltan:
         raise ValueError(f"{origen}: faltan columnas {faltan}")
-    etiquetas = dict(d.get("etiquetas") or {})
+    base = d.get("etiquetas")
+    if base is not None and not isinstance(base, Mapping):
+        raise ValueError(f"{origen}: etiquetas debe ser un objeto")
+    etiquetas = dict(base or {})
     for k, v in d.items():
         if k in (*_OBLIGATORIAS, *_NUMERICAS, "etiquetas") or k is None:
             continue
@@ -52,12 +66,17 @@ def _punto(d: dict[str, Any], origen: str) -> PuntoInteres:
             bajo = v.strip().lower()
             v = True if bajo in _SI else False if bajo in _NO else v.strip()
         etiquetas[k] = v
-    lat, lng = float(d["lat"]), float(d["lng"])
+    lat, lng = _numero(d["lat"], "lat", origen), _numero(d["lng"], "lng", origen)
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         raise ValueError(f"{origen}: coordenadas fuera de rango ({lat}, {lng})")
+    radio = _opcional(d.get("radio_km"), "radio_km", origen)
+    if radio is not None and radio <= 0:
+        raise ValueError(f"{origen}: radio_km debe ser > 0")
+    magnitud = _opcional(d.get("magnitud_min"), "magnitud_min", origen)
+    if magnitud is not None and not -2 <= magnitud <= 10:
+        raise ValueError(f"{origen}: magnitud_min fuera de rango")
     return PuntoInteres(id=str(d["id"]).strip(), nombre=str(d["nombre"]).strip(), lat=lat, lng=lng,
-                        magnitud_min=_opcional(d.get("magnitud_min")), radio_km=_opcional(d.get("radio_km")),
-                        etiquetas=etiquetas)
+                        magnitud_min=magnitud, radio_km=radio, etiquetas=etiquetas)
 
 
 def leer_puntos(texto: str, formato: str) -> list[PuntoInteres]:
@@ -78,7 +97,11 @@ def leer_puntos(texto: str, formato: str) -> list[PuntoInteres]:
         filas = csv.DictReader(io.StringIO(texto), delimiter=delimitador)
     else:
         raise ValueError(f"formato desconocido: {formato!r}")
-    puntos = [_punto(dict(f), f"punto {i + 1}") for i, f in enumerate(filas)]
+    puntos = []
+    for i, f in enumerate(filas):
+        if not isinstance(f, Mapping):
+            raise ValueError(f"punto {i + 1}: se esperaba un objeto")
+        puntos.append(_punto(f, f"punto {i + 1}"))
     ids = [p.id for p in puntos]
     if len(set(ids)) != len(ids):
         raise ValueError("ids de punto repetidos")

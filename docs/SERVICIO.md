@@ -45,11 +45,13 @@ p. ej. `SISMOS_RUTA_DB`). El servicio agrega:
 | `SISMOS_PUNTOS` | — | Archivo JSON o CSV con los puntos de interés. Se relee cada `SISMOS_RECARGA_PUNTOS_S`. |
 | `SISMOS_WEBHOOKS` | — | URLs separadas por coma. |
 | `SISMOS_WEBHOOK_SECRETO` | — | Secreto HMAC. **Obligatorio** si hay webhooks: no se envían sin firma. |
+| `SISMOS_WEBHOOK_REDES_PERMITIDAS` | — | CIDR no públicos a los que sí se puede enviar (p. ej. `10.0.0.0/8`); ver [Webhooks](#webhooks). |
 | `SISMOS_SSE_KEEPALIVE_S` | 20 | Segundos entre comentarios *keepalive*. |
 | `SISMOS_SSE_COLA_MAX` | 256 | Eventos pendientes por cliente antes de desconectarlo. |
 | `SISMOS_SSE_DURACION_MAX_S` | 0 | Cierra cada conexión SSE tras N segundos (0 = nunca). |
-| `SISMOS_SSE_TOKEN_EN_URL` | 1 | Acepta `?token=` en `/stream` (el `EventSource` del navegador no manda cabeceras). |
-| `SISMOS_SALUD_CADA_S` | 30 | Cada cuánto se revisa la salud para emitir el evento `salud`. |
+| `SISMOS_SSE_TOKEN_EN_URL` | 0 | Con `1`, acepta `?token=` en `/stream` (el `EventSource` del navegador no manda cabeceras). |
+| `SISMOS_SALUD_CADA_S` | 30 | Cada cuánto se revisa la salud (evento `salud`) y se reconcilia el registro del servicio. |
+| `SISMOS_CORS_ORIGENES` | — | Orígenes permitidos por CORS, separados por coma (sin esto no se envían cabeceras CORS). |
 | `SISMOS_HOST`, `SISMOS_PORT` | 127.0.0.1, 8000 | Para `servir`. |
 | `SISMOS_PROXIES` | 127.0.0.1 | IPs del proxy cuyas `X-Forwarded-*` acepta uvicorn. |
 
@@ -96,18 +98,27 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
   último aviso en `aviso` (o `null`).
 - **`/avisos`**: sin `desde_id`, los `limite` más recientes (del más nuevo al
   más antiguo); con `desde_id`, los posteriores en orden creciente (para
-  ponerse al día).
+  ponerse al día). `ultimo_id` es el último id asignado al momento de la
+  consulta (la lista nunca trae avisos posteriores a él); para paginar, usar
+  como `desde_id` el id del último aviso recibido, no `ultimo_id`.
+- Los ids van de 1 a 2⁶³−1; fuera de ese rango la respuesta es 422.
 - **`/salud`**: `estado` es `iniciando` (ninguna fuente respondió aún),
   `ok` o `degradado` (alguna fuente lleva más de 3 intervalos sin éxito).
-  Los mensajes de error de las fuentes se muestran sin las *query strings* de
-  las URLs (pueden traer claves de API). Nunca incluye tokens ni secretos.
+  Los mensajes de error de las fuentes se muestran redactados (credenciales
+  en la URL, *query strings*, segmentos de ruta con pinta de clave, valores de
+  `SISMOS_TOKEN`/`SISMOS_WEBHOOK_SECRETO`/`SISMOS_FIRMS_MAP_KEY`). Nunca
+  incluye tokens ni secretos. `motor_activo` indica si el hilo del motor vive
+  (lo usa el `HEALTHCHECK` de Docker).
 
 Campos de un aviso: `id`, `evento`, `tipo` (`nuevo`, `actualizacion`,
-`aviso_omitido`, más los que agregue la librería), `motivo`, `creado_en`,
-`reglas`, `regla` (la principal), `nivel`, `magnitud`, `hora`, `lat`, `lng`,
-`profundidad_km`, `lugar`, `fuente`, `fuentes`, `tsunami`, `afectados`
-(`[{punto_id, nombre, distancia_km, distancia_hipocentral_km, motivos,
-intensidad_estimada}]`), `acusado_por`, `acusado_en`.
+`aviso_omitido`, `cancelacion`, más los que agregue la librería), `motivo`,
+`creado_en`, `reglas`, `regla` (la principal), `nivel`, `magnitud`,
+`magnitud_mostrada`, `confirmacion`, `hora`, `lat`, `lng`, `profundidad_km`,
+`lugar`, `fuente`, `fuentes`, `tsunami`, `afectados` (`[{punto_id, nombre,
+distancia_km, distancia_hipocentral_km, motivos, intensidad_estimada}]`),
+`referencias` (en una `cancelacion`: los ids de los avisos que retira),
+`acusado_por`, `acusado_en`. El significado de cada campo está en
+`sismos_cl/almacen.py`; los clientes deben ignorar campos que no conozcan.
 
 Campos de una alerta: `id`, `fuente`, `identificador`, `tipo`, `estado`
 (`vigente`, `actualizacion`, `cancelada`), `nivel`, `titulo`, `descripcion`,
@@ -133,9 +144,9 @@ data: {"id":124,"evento":88,"tipo":"nuevo","regla":"cercano","magnitud":5.8,...}
 | `event:` | `data` | Cuándo |
 |---|---|---|
 | `salud` | igual que `GET /salud` | Al conectar (siempre el primero; trae `retry: 5000`) y cuando cambia el estado (una fuente se atrasa o se recupera, falla el motor, falla el archivo de puntos). |
-| `aviso` | un aviso (campos arriba) | Cada aviso nuevo del motor (`nuevo`, `actualizacion`, `aviso_omitido`, ...). |
-| `alerta` | una alerta (campos arriba) | Cada alerta oficial nueva o que cambió (incluida su cancelación). |
-| `desconectado` | `{"motivo": "cliente_lento" \| "duracion_maxima"}` | Último evento antes de que el servidor cierre. El cliente debe reconectar. |
+| `aviso` | un aviso (campos arriba) | Cada aviso nuevo del motor (`nuevo`, `actualizacion`, `aviso_omitido`, `cancelacion`, ...). |
+| `alerta` | una alerta (campos arriba) | Cada versión nueva de una alerta oficial: nueva, cambiada o cancelada (también las que quedan canceladas o reemplazadas por otra que las referencia). |
+| `desconectado` | `{"motivo": "cliente_lento" \| "duracion_maxima" \| "apagado"}` | Último evento antes de que el servidor cierre. El cliente debe reconectar. |
 
 Además, cada `SISMOS_SSE_KEEPALIVE_S` segundos sin eventos llega un
 comentario `: keepalive` (los clientes SSE lo ignoran).
@@ -154,9 +165,13 @@ El `id:` de **cada** evento (también `salud` y `desconectado`) es el cursor
 con ambas posiciones **después** de ese evento, p. ej. `a124.x45`. Así un
 solo `Last-Event-ID` alcanza para retomar las dos secuencias.
 
-Formatos aceptados al reconectar: `a124.x45`; `a124` o `x45` (la secuencia
-que falta empieza desde "ahora", sin repasar); un número solo (`124`) se toma
-como id de aviso. Cualquier otro valor: 400.
+Formatos aceptados al reconectar (exactos, dígitos ASCII, hasta 2⁶³−1, a lo
+más 60 caracteres): `a124.x45`; `a124` o `x45` (la secuencia que falta empieza
+desde "ahora", sin repasar); un número solo (`124`) se toma como id de aviso.
+Cualquier otro valor (`a124x45`, `a1,x2`, `.x4`, ...): 400. Una cabecera
+`Last-Event-ID` vacía o solo con espacios cuenta como ausente. Un cursor
+mayor que lo existente (p. ej. tras restaurar la base) se baja al actual, así
+el cliente no se queda esperando ids que no van a llegar.
 
 ### Reconexión y puesta al día
 
@@ -166,13 +181,38 @@ como id de aviso. Cualquier otro valor: 400.
 2. Envía `salud` con el cursor de partida (así hasta un cliente que no recibió
    nada tiene un `Last-Event-ID` válido).
 3. Envía desde la base, por lotes, todos los avisos y cambios de alertas
-   posteriores al cursor, intercalados por hora de creación (dentro de cada
-   secuencia, en orden de id).
-4. Sigue en vivo sin huecos ni repetidos: se suscribe antes de leer la base y
-   descarta lo que ya envió.
+   posteriores al cursor. Cada lote lee ambas secuencias en una misma
+   transacción y las intercala por hora de creación; si una secuencia llenó
+   su lote, de la otra solo salen los elementos que no son posteriores (el
+   resto va en el lote siguiente). Dentro de cada secuencia, siempre en orden
+   de id.
+4. Sigue en vivo sin huecos ni repetidos: se suscribe y toma el cursor de lo
+   ya difundido en el mismo instante (en el *event loop*); lo confirmado y aún
+   no difundido sale en la puesta al día y su copia en vivo se descarta.
 
 Lo que se purga por retención (avisos 24 meses; registro de alertas del
-servicio 30 días) ya no se puede recuperar.
+servicio 30 días, salvo las versiones que siguen vigentes en `alertas`) ya no
+se puede recuperar.
+
+### Registro y reconciliación
+
+Los callbacks del motor no transportan los datos al servicio: solo le avisan
+que hay novedades. El servicio **reconcilia** contra la base: toma los avisos
+posteriores a su marca de agua (`servicio_meta.aviso_hasta`) y las versiones
+de alertas (`alertas.id` + `modificada_en`) que aún no registró y, en una sola
+transacción, las anota, encola sus webhooks y avanza la marca. Todo es
+idempotente (`UNIQUE` en el registro y en la cola), así:
+
+- si el proceso muere entre la confirmación del motor y el registro, lo
+  pendiente se recupera al arrancar (y en la reconciliación periódica, cada
+  `SISMOS_SALUD_CADA_S`);
+- si dos pasos del motor notifican fuera de orden, se publica igual en orden
+  de id.
+
+La **primera vez** que el servicio arranca sobre una base existente no
+reenvía la historia: la marca de agua de avisos parte en el último id, y las
+alertas existentes se registran como ya vistas (sin webhooks; reciben números
+`x` y se pueden pedir explícitamente con `?desde=a<n>.x0`).
 
 ```js
 const es = new EventSource("/stream?token=" + encodeURIComponent(token));
@@ -202,12 +242,25 @@ alerta se envía por `POST` a cada URL.
 - **Persistente**: la entrega se guarda en la tabla `servicio_webhooks` (misma
   base SQLite) antes de intentar enviarla; un reinicio retoma lo pendiente.
 - **No bloquea al motor**: un hilo aparte (`sismos-webhooks`) hace los envíos
-  (timeout 10 s por intento, uno a la vez).
+  (timeout 10 s por intento). Dentro de cada URL se respeta el orden; entre
+  URLs se intercalan, y una URL que falla deja el resto de sus entregas para
+  la próxima ronda: una URL caída no frena a las demás.
+- **Sin duplicar al encolar**: `UNIQUE (url, evento, id)`.
 - **Reintentos**: si no hay respuesta 2xx, se reintenta a los 5 s, 10 s,
   20 s, ... (tope 1 h) hasta 15 intentos; después queda `fallido`. `/salud`
   muestra el conteo por estado en `webhooks`.
 - **Entrega al menos una vez**: puede repetirse (p. ej. si el receptor
   procesó pero respondió tarde). Deduplicar con `X-Sismos-Entrega` o con `id`.
+- **Sin redirecciones**: un 3xx cuenta como fallo (no se sigue: evitaría que
+  un receptor desvíe el `POST` y sus cabeceras a otro destino).
+- **Destinos restringidos** (contra SSRF): por defecto solo IP públicas. Se
+  rechazan loopback, redes privadas, *link-local* (incluida la de metadatos
+  de nubes, `169.254.169.254`), CGNAT, multicast y reservadas, salvo las
+  redes de `SISMOS_WEBHOOK_REDES_PERMITIDAS`. La IP se comprueba al
+  conectar, antes de enviar nada (cubre el *DNS rebinding*). No se usan los
+  proxies de `HTTP(S)_PROXY`.
+- **Logs**: solo el esquema y el host de la URL (la ruta puede llevar el token
+  del webhook, como en Slack o Discord); los errores se guardan redactados.
 
 Petición:
 
@@ -229,8 +282,9 @@ X-Sismos-Firma: sha256=5d41402abc4b2a76b9719d911017c592...
   hexadecimal, con prefijo `sha256=`. El timestamp es el del intento (cambia
   en cada reintento; `X-Sismos-Entrega` no).
 
-Verificación en el receptor (Python; `sismos_cl.servicio.webhooks.verificar`
-hace lo mismo):
+Verificación en el receptor (Python). `sismos_cl.servicio.webhooks.verificar(secreto,
+timestamp, cuerpo, firma, ahora=None, tolerancia_s=300)` hace lo mismo: sin
+`ahora` usa `time.time()`, y con cabeceras ausentes devuelve `False`:
 
 ```python
 import hashlib, hmac, time
@@ -251,12 +305,14 @@ Verificar sobre el **cuerpo crudo**, antes de parsear el JSON.
 |---|---|---|
 | Sin `SISMOS_TOKEN` ni autenticador | abierta | **deshabilitada** (403) |
 | `SISMOS_TOKEN=...` | `Authorization: Bearer <token>` (401 si falta o no coincide) | igual; `acusado_por` = `por` del cuerpo, o `"token"` |
-| `crear_app(..., autenticar=f)` | `f(request)` devuelve un usuario o `None` (401). Puede ser `async`. | igual; `acusado_por` = `por` del cuerpo, o `str(usuario)` |
+| `crear_app(..., autenticar=f)` | `f(request)` devuelve un usuario o `None` (401). Puede ser `async`; si es síncrona se ejecuta en un hilo aparte (puede hacer E/S sin frenar a los demás clientes). | igual; `acusado_por` = `por` del cuerpo, o `str(usuario)` |
 
-`/salud` está siempre abierto (para *healthchecks*) y no expone secretos. En
-`/stream` se acepta además `?token=` (desactivable con
-`SISMOS_SSE_TOKEN_EN_URL=0`), porque `EventSource` no permite cabeceras. El
-token se compara en tiempo constante.
+`/salud` está siempre abierto (para *healthchecks*) y no expone secretos. Con
+`SISMOS_SSE_TOKEN_EN_URL=1`, `/stream` acepta además `?token=` (si no viene
+cabecera `Authorization` o viene vacía), porque `EventSource` no permite
+cabeceras; funciona igual si la app se monta bajo un prefijo (`root_path`).
+El token se compara en tiempo constante (sobre resúmenes SHA-256 de largo
+fijo).
 
 ## Despliegue
 
@@ -267,9 +323,16 @@ docker compose up -d --build       # ver docker-compose.yml
 ```
 
 La imagen corre como usuario sin privilegios (uid 10001), guarda la base en el
-volumen `/datos` y trae `HEALTHCHECK` contra `/salud`. El ejemplo publica el
-puerto solo en `127.0.0.1`, con sistema de archivos de solo lectura y sin
-*capabilities*.
+volumen `/datos` y trae `HEALTHCHECK` contra `/salud` (sano si responde y
+`motor_activo` es verdadero). El ejemplo publica el puerto solo en
+`127.0.0.1`, con sistema de archivos de solo lectura y sin *capabilities*.
+
+Apagado: al recibir la señal, `sismos-cl servir` cierra primero los streams
+(cada cliente recibe `desconectado` con `motivo: "apagado"`), luego uvicorn
+espera hasta 5 s las demás respuestas, el motor hasta 10 s y los webhooks
+hasta 5 s: `stop_grace_period: 30s` en el compose. Si se sirve la app con
+otro servidor, llamar `app.state.difusor.cerrar_desde_hilo()` al recibir la
+señal de apagado, o el servidor esperará a que los streams terminen solos.
 
 Un solo proceso: el motor es el único escritor de la base y los clientes SSE
 viven en memoria. **No** levantar varios *workers* de uvicorn ni varias
@@ -309,14 +372,19 @@ largas:
 
 - Exponer siempre por HTTPS (en el proxy). El token *bearer* y `?token=` viajan
   en claro sin TLS.
-- `?token=` puede quedar en los logs de acceso del proxy: preferir la
-  cabecera cuando el cliente lo permite, o filtrar la *query* en los logs.
+- `?token=` (apagado por defecto) puede quedar en los logs de acceso del
+  proxy y en el historial del navegador: preferir la cabecera cuando el
+  cliente lo permite, o filtrar la *query* en los logs del proxy. El log de
+  acceso de `sismos-cl servir` ya lo redacta.
 - Generar `SISMOS_TOKEN` y `SISMOS_WEBHOOK_SECRETO` largos y aleatorios
   (`python -c "import secrets; print(secrets.token_urlsafe(32))"`), en un
   `.env` fuera del repositorio o en el gestor de secretos del orquestador.
 - Sin token, la API queda de solo lectura y abierta: aceptable en una red
   interna, no en Internet.
-- Los webhooks solo aceptan URLs `http(s)` configuradas por el operador; usar
-  `https` y verificar la firma y el timestamp en el receptor.
-- Los logs no incluyen tokens, secretos ni la *query string* de las URLs de
-  webhooks.
+- Los webhooks solo aceptan URLs `http(s)` configuradas por el operador, sin
+  redirecciones y a IP públicas salvo permiso explícito; usar `https` y
+  verificar la firma y el timestamp en el receptor.
+- Los logs del servicio (acceso de `servir`, errores de fuentes y de
+  webhooks) se redactan: no incluyen tokens, secretos, credenciales en URLs
+  ni la ruta o *query* de las URLs de webhooks. La redacción es heurística;
+  no subir el nivel de log a `debug` en producción sin revisar.

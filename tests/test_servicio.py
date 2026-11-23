@@ -100,23 +100,23 @@ def stream(cliente, parar=None, **kw):
 def test_sse_cabeceras_y_ponerse_al_dia_con_last_event_id(motor, fuente, reloj):
     fuente.reportes = tres_sismos()
     fuente.alertas = [alerta()]
-    motor.paso()                               # avisos 1..3 y alerta x1, sin app corriendo
+    motor.paso()                               # avisos 1..3 y alerta t1, sin app corriendo
     app = app_de(motor, reloj, sse_duracion_max_s=0.3)
-    # El registro de alertas lo escribe el puente al suscribirse: se repite el
-    # paso con la alerta nueva ahora que la app está armada.
+    # Al armarse, el servicio registra las alertas existentes como ya vistas
+    # (t1 = x1, sin webhooks); lo nuevo sigue la secuencia.
     fuente.alertas = [alerta("t2")]
     reloj.avanzar(seconds=60)
     motor.paso()
     with TestClient(app) as c:
-        r, eventos, _ = stream(c, headers={**AUT, "Last-Event-ID": "a1.x0"})
+        r, eventos, _ = stream(c, headers={**AUT, "Last-Event-ID": "a1.x1"})
     assert r.headers["content-type"].startswith("text/event-stream")
     assert r.headers["cache-control"] == "no-cache"
     assert r.headers["x-accel-buffering"] == "no"
 
-    assert eventos[0]["event"] == "salud" and eventos[0]["id"] == "a1.x0" and eventos[0]["retry"] == "5000"
+    assert eventos[0]["event"] == "salud" and eventos[0]["id"] == "a1.x1" and eventos[0]["retry"] == "5000"
     resto = [(e["event"], e["id"]) for e in eventos[1:]]
-    assert resto == [("aviso", "a2.x0"), ("aviso", "a3.x0"), ("alerta", "a3.x1"),
-                     ("desconectado", "a3.x1")]
+    assert resto == [("aviso", "a2.x1"), ("aviso", "a3.x1"), ("alerta", "a3.x2"),
+                     ("desconectado", "a3.x2")]
     assert eventos[1]["data"]["id"] == 2 and eventos[3]["data"]["identificador"] == "t2"
     assert eventos[-1]["data"] == {"motivo": "duracion_maxima"}
 
@@ -286,7 +286,7 @@ def test_sin_token_lectura_abierta_y_post_deshabilitado(motor, fuente, reloj):
 
 
 def test_con_token_todo_menos_salud_requiere_bearer(motor, reloj):
-    with TestClient(app_de(motor, reloj, sse_duracion_max_s=0.1)) as c:
+    with TestClient(app_de(motor, reloj, sse_duracion_max_s=0.1, sse_token_en_url=True)) as c:
         assert c.get("/salud").status_code == 200
         for ruta in ("/eventos", "/avisos", "/alertas", "/stream", "/eventos/1"):
             r = c.get(ruta)
@@ -352,9 +352,12 @@ def test_webhook_firmado_reintenta_y_sobrevive_reinicio(motor, fuente, reloj):
     assert url == URL_WEBHOOK
     assert cab["X-Sismos-Evento"] == "aviso"
     assert cab["X-Sismos-Entrega"] == falla.pedidos[0][2]["X-Sismos-Entrega"]   # misma entrega
-    assert verificar(SECRETO, cab["X-Sismos-Timestamp"], cuerpo, cab["X-Sismos-Firma"])
-    assert not verificar("otro", cab["X-Sismos-Timestamp"], cuerpo, cab["X-Sismos-Firma"])
-    assert not verificar(SECRETO, cab["X-Sismos-Timestamp"], cuerpo + b" ", cab["X-Sismos-Firma"])
+    ahora = reloj().timestamp()
+    assert verificar(SECRETO, cab["X-Sismos-Timestamp"], cuerpo, cab["X-Sismos-Firma"], ahora=ahora)
+    assert not verificar("otro", cab["X-Sismos-Timestamp"], cuerpo, cab["X-Sismos-Firma"], ahora=ahora)
+    assert not verificar(SECRETO, cab["X-Sismos-Timestamp"], cuerpo + b" ", cab["X-Sismos-Firma"], ahora=ahora)
+    # Sin ``ahora`` se usa la hora real: este timestamp (2026-10) ya es viejo → repetición rechazada.
+    assert not verificar(SECRETO, cab["X-Sismos-Timestamp"], cuerpo, cab["X-Sismos-Firma"])
     datos = json.loads(cuerpo)
     assert datos["evento"] == "aviso" and datos["id"] == "a1" and datos["datos"]["magnitud"] == 5.8
 

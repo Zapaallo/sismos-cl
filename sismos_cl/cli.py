@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 from sismos_cl import __version__
 from sismos_cl.config import Config
+from sismos_cl.servicio.redaccion import redactar
 
 ZONA_CHILE = ZoneInfo("America/Santiago")
 
@@ -61,6 +62,26 @@ def _config(args) -> Config:
 
 # --- servir --------------------------------------------------------------------
 
+class FiltroAcceso(logging.Filter):
+    """Redacta el log de acceso de uvicorn (``GET /stream?token=...``)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        from sismos_cl.servicio.redaccion import redactar
+        if isinstance(record.args, tuple):
+            record.args = tuple(redactar(a, largo_max=None) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+def _puerto(texto: str) -> int:
+    try:
+        puerto = int(texto)
+    except ValueError:
+        raise ValueError(f"puerto inválido: {texto!r}") from None
+    if not 0 < puerto < 65536:
+        raise ValueError(f"puerto fuera de rango: {puerto}")
+    return puerto
+
+
 def cmd_servir(args) -> int:
     try:
         import uvicorn
@@ -76,10 +97,22 @@ def cmd_servir(args) -> int:
     if not ajustes.token:
         logging.getLogger("sismos_cl").warning(
             "sismos: SISMOS_TOKEN no definido: lectura abierta y POST deshabilitado")
+    puerto = _puerto(args.port if args.port is not None else os.environ.get("SISMOS_PORT", "8000"))
     app = crear_app(config, ajustes=ajustes)
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level,
-                proxy_headers=True, forwarded_allow_ips=os.environ.get("SISMOS_PROXIES", "127.0.0.1"),
-                timeout_graceful_shutdown=10)
+
+    class Servidor(uvicorn.Server):
+        """Al recibir la señal de apagado, cierra primero los streams SSE (si no,
+        uvicorn espera a que terminen y el apagado agota su plazo)."""
+
+        def handle_exit(self, sig, frame) -> None:
+            app.state.difusor.cerrar_desde_hilo()
+            super().handle_exit(sig, frame)
+
+    logging.getLogger("uvicorn.access").addFilter(FiltroAcceso())
+    servidor = Servidor(uvicorn.Config(
+        app, host=args.host, port=puerto, log_level=args.log_level, proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("SISMOS_PROXIES", "127.0.0.1"), timeout_graceful_shutdown=5))
+    servidor.run()
     return 0
 
 
@@ -104,7 +137,7 @@ def cmd_consultar(args) -> int:
         motor = Motor(Almacen(config.ruta_db), puntos=puntos, config=config)
         resultado = motor.paso()
         for nombre, error in resultado.fallidas.items():
-            print(f"! {nombre}: {error}", file=sys.stderr)
+            print(f"! {nombre}: {redactar(error)}", file=sys.stderr)
         ahora = datetime.now(timezone.utc)
         eventos = [e for e in motor.almacen.eventos(ahora - timedelta(hours=args.horas))
                    if e["magnitud_maxima"] >= args.min_magnitud]
@@ -144,7 +177,7 @@ def cmd_probar_fuentes(args) -> int:
             r = fuente.consultar(None)
         except (FuenteNoDisponible, ImportError, OSError, ValueError) as e:
             fallas += 1
-            print(f"{nombre:<9} NO DISPONIBLE ({time.monotonic() - t0:.1f} s): {e}")
+            print(f"{nombre:<9} NO DISPONIBLE ({time.monotonic() - t0:.1f} s): {redactar(str(e))}")
             continue
         print(f"{nombre:<9} ok en {time.monotonic() - t0:.1f} s: {len(r.reportes)} reporte(s), "
               f"{len(r.alertas)} alerta(s)")
@@ -166,7 +199,7 @@ def crear_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("servir", help="levanta el servicio HTTP (API, SSE, webhooks)")
     s.add_argument("--host", default=os.environ.get("SISMOS_HOST", "127.0.0.1"))
-    s.add_argument("--port", type=int, default=int(os.environ.get("SISMOS_PORT", "8000")))
+    s.add_argument("--port", help="puerto (por defecto SISMOS_PORT o 8000)")
     s.add_argument("--db", help="ruta de la base SQLite (por defecto SISMOS_RUTA_DB)")
     s.add_argument("--log-level", default="info", choices=["critical", "error", "warning", "info", "debug"])
     s.set_defaults(funcion=cmd_servir)
@@ -191,8 +224,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
         return args.funcion(args)
-    except ValueError as e:   # configuración inválida (SISMOS_*), archivo de puntos, etc.
-        print(f"error: {e}", file=sys.stderr)
+    except (ValueError, OSError) as e:   # configuración inválida (SISMOS_*), archivo de puntos, etc.
+        print(f"error: {redactar(str(e))}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
