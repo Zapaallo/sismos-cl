@@ -1,0 +1,351 @@
+{
+ "_nota": "Respuesta real de incendios_base (22-nov-2026), recortada a 5 registros. Para probar estados activos se editaron dos: 908989779 pasa a \"En combate\" (12.5 ha, sin f_control) y 908986154 a \"Controlado\".",
+ "objectIdFieldName": "ObjectId",
+ "uniqueIdField": {
+  "name": "ObjectId",
+  "isSystemMaintained": true
+ },
+ "globalIdFieldName": "",
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 102100,
+  "latestWkid": 3857
+ },
+ "fields": [
+  {
+   "name": "id",
+   "type": "esriFieldTypeInteger",
+   "alias": "id",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "nombre",
+   "type": "esriFieldTypeString",
+   "alias": "nombre",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "estado",
+   "type": "esriFieldTypeString",
+   "alias": "estado",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "num_reg",
+   "type": "esriFieldTypeInteger",
+   "alias": "num_reg",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "reg_id",
+   "type": "esriFieldTypeInteger",
+   "alias": "reg_id",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "f_inicio",
+   "type": "esriFieldTypeDate",
+   "alias": "f_inicio",
+   "sqlType": "sqlTypeTimestamp2",
+   "length": 8,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "f_control",
+   "type": "esriFieldTypeDate",
+   "alias": "f_control",
+   "sqlType": "sqlTypeTimestamp2",
+   "length": 8,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "f_extincion",
+   "type": "esriFieldTypeDate",
+   "alias": "f_extincion",
+   "sqlType": "sqlTypeTimestamp2",
+   "length": 8,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "sup_total",
+   "type": "esriFieldTypeDouble",
+   "alias": "sup_total",
+   "sqlType": "sqlTypeFloat",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "lat",
+   "type": "esriFieldTypeDouble",
+   "alias": "lat",
+   "sqlType": "sqlTypeFloat",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "lon",
+   "type": "esriFieldTypeDouble",
+   "alias": "lon",
+   "sqlType": "sqlTypeFloat",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "ambito",
+   "type": "esriFieldTypeString",
+   "alias": "ambito",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "comb_inicial",
+   "type": "esriFieldTypeString",
+   "alias": "comb_inicial",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "snaspe",
+   "type": "esriFieldTypeString",
+   "alias": "snaspe",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "comuna",
+   "type": "esriFieldTypeString",
+   "alias": "comuna",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "provincia",
+   "type": "esriFieldTypeString",
+   "alias": "provincia",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "region",
+   "type": "esriFieldTypeString",
+   "alias": "region",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "reg_order",
+   "type": "esriFieldTypeInteger",
+   "alias": "reg_order",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "nom_order",
+   "type": "esriFieldTypeString",
+   "alias": "nom_order",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "fmt_inicio",
+   "type": "esriFieldTypeDate",
+   "alias": "fmt_inicio",
+   "sqlType": "sqlTypeTimestamp2",
+   "length": 8,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "dia_nom",
+   "type": "esriFieldTypeString",
+   "alias": "dia_nom",
+   "sqlType": "sqlTypeNVarchar",
+   "length": 4000,
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "rango_hora",
+   "type": "esriFieldTypeInteger",
+   "alias": "rango_hora",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  },
+  {
+   "name": "ObjectId",
+   "type": "esriFieldTypeOID",
+   "alias": "ObjectId",
+   "sqlType": "sqlTypeInteger",
+   "domain": null,
+   "defaultValue": null
+  }
+ ],
+ "features": [
+  {
+   "attributes": {
+    "id": 908759104,
+    "nombre": "PáRQUE ACONCAGUA",
+    "estado": "Extinguido",
+    "num_reg": 30,
+    "reg_id": 5,
+    "f_inicio": 1795269900000,
+    "f_control": 1795273680000,
+    "f_extincion": null,
+    "sup_total": 1.200000047683716,
+    "lat": -32.877777099609375,
+    "lon": -71.26249694824219,
+    "ambito": "CONAF",
+    "comb_inicial": null,
+    "snaspe": null,
+    "comuna": "Quillota",
+    "provincia": "Quillota",
+    "region": "Valparaíso",
+    "reg_order": 6,
+    "nom_order": "05 Valparaíso",
+    "fmt_inicio": 1795269900000,
+    "dia_nom": "sábado",
+    "rango_hora": 15,
+    "ObjectId": 312395468
+   }
+  },
+  {
+   "attributes": {
+    "id": 908917459,
+    "nombre": "HUECHUN",
+    "estado": "Extinguido",
+    "num_reg": 28,
+    "reg_id": 13,
+    "f_inicio": 1795340700000,
+    "f_control": 1795344420000,
+    "f_extincion": null,
+    "sup_total": 0.009999999776483,
+    "lat": -33.7133903503418,
+    "lon": -71.21833038330078,
+    "ambito": "CONAF",
+    "comb_inicial": null,
+    "snaspe": null,
+    "comuna": "Melipilla",
+    "provincia": "Melipilla",
+    "region": "Metropolitana",
+    "reg_order": 7,
+    "nom_order": "13 Metropolitana",
+    "fmt_inicio": 1795340700000,
+    "dia_nom": "domingo",
+    "rango_hora": 10,
+    "ObjectId": 312395720
+   }
+  },
+  {
+   "attributes": {
+    "id": 908986154,
+    "nombre": "CAMPO LINDO",
+    "estado": "Controlado",
+    "num_reg": 30,
+    "reg_id": 13,
+    "f_inicio": 1795359300000,
+    "f_control": 1795361880000,
+    "f_extincion": null,
+    "sup_total": 0.019999999552965,
+    "lat": -33.40833282470703,
+    "lon": -71.12444305419922,
+    "ambito": "CONAF",
+    "comb_inicial": null,
+    "snaspe": null,
+    "comuna": "Curacaví",
+    "provincia": "Melipilla",
+    "region": "Metropolitana",
+    "reg_order": 7,
+    "nom_order": "13 Metropolitana",
+    "fmt_inicio": 1795359300000,
+    "dia_nom": "domingo",
+    "rango_hora": 15,
+    "ObjectId": 312395721
+   }
+  },
+  {
+   "attributes": {
+    "id": 908967466,
+    "nombre": "PARADERO 12 LO GAMBOA",
+    "estado": "Extinguido",
+    "num_reg": 32,
+    "reg_id": 5,
+    "f_inicio": 1795354800000,
+    "f_control": 1795358340000,
+    "f_extincion": null,
+    "sup_total": 0.03999999910593,
+    "lat": -32.99919509887695,
+    "lon": -71.21746826171875,
+    "ambito": "CONAF",
+    "comb_inicial": null,
+    "snaspe": null,
+    "comuna": "Olmué",
+    "provincia": "Marga Marga",
+    "region": "Valparaíso",
+    "reg_order": 6,
+    "nom_order": "05 Valparaíso",
+    "fmt_inicio": 1795354800000,
+    "dia_nom": "domingo",
+    "rango_hora": 14,
+    "ObjectId": 312395755
+   }
+  },
+  {
+   "attributes": {
+    "id": 908989779,
+    "nombre": "CALLEJON NORTE",
+    "estado": "En combate",
+    "num_reg": 11,
+    "reg_id": 16,
+    "f_inicio": 1795360500000,
+    "f_control": null,
+    "f_extincion": null,
+    "sup_total": 12.5,
+    "lat": -36.530277252197266,
+    "lon": -71.97305297851562,
+    "ambito": "CONAF",
+    "comb_inicial": null,
+    "snaspe": null,
+    "comuna": "Chillán",
+    "provincia": "Diguillín",
+    "region": "Ñuble",
+    "reg_order": 10,
+    "nom_order": "16 Ñuble",
+    "fmt_inicio": 1795360500000,
+    "dia_nom": "domingo",
+    "rango_hora": 16,
+    "ObjectId": 312395762
+   }
+  }
+ ]
+}

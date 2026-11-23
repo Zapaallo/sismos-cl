@@ -18,7 +18,9 @@ import time
 from datetime import timedelta
 
 from sismos_cl.fuentes.base import FuenteNoDisponible
+from sismos_cl.fuentes.conaf import FuenteCONAF
 from sismos_cl.fuentes.dmc import FuenteDmc
+from sismos_cl.fuentes.firms import FuenteFIRMS
 from sismos_cl.fuentes.ptwc import FuentePtwc
 from sismos_cl.fuentes.senapred import FuenteSenapred
 from sismos_cl.fuentes.shoa import FuenteShoa
@@ -28,6 +30,9 @@ FUENTES = {
     "senapred": lambda: FuenteSenapred(ventana=timedelta(days=30)),
     "dmc": lambda: FuenteDmc(ventana=timedelta(days=2), max_cap_por_consulta=5),
     "shoa": FuenteShoa,
+    # Incendios. FIRMS usa SISMOS_FIRMS_MAP_KEY si existe; si no, los archivos sin clave.
+    "conaf": FuenteCONAF,
+    "firms": FuenteFIRMS,
 }
 
 
