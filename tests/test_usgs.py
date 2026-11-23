@@ -72,3 +72,12 @@ def test_respuestas_malas_son_fuente_no_disponible(respuesta):
     fuente = usgs.FuenteUSGS(ClienteFalso(por_defecto=respuesta), reloj=Reloj(AHORA))
     with pytest.raises(FuenteNoDisponible):
         fuente.consultar()
+
+
+def test_status_deleted_marca_eliminado_y_ventana_del_feed():
+    datos = json.loads(FEED)
+    datos["features"][0]["properties"]["status"] = "deleted"
+    assert usgs.parsear(datos)[0].eliminado is True
+    url = usgs.url_feed("day")
+    fuente = usgs.FuenteUSGS(ClienteFalso({url: Respuesta(200, FEED.encode())}), reloj=Reloj(AHORA))
+    assert fuente.consultar().ventana_desde == AHORA - timedelta(days=1) + timedelta(minutes=10)

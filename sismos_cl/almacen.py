@@ -5,7 +5,7 @@
   fuente más prioritaria. Un evento absorbido por otro al reagrupar queda con
   ``reemplazado_por``.
 - ``avisos``: lo que se notificó (``nuevo``, ``actualizacion``,
-  ``aviso_omitido``). El ``id`` es AUTOINCREMENT: crece siempre y nunca se
+  ``aviso_omitido``, ``cancelacion``). El ``id`` es AUTOINCREMENT: crece siempre y nunca se
   reutiliza, aunque se purguen filas, así sirve como ``Last-Event-ID`` de SSE.
   Columnas ``acusado_por`` / ``acusado_en`` para el acuse de recibo.
 - ``alertas``: alertas oficiales con ciclo de vida estilo CAP.
@@ -34,6 +34,7 @@ from sismos_cl.reglas import Decision, EstadoAviso
 TIPO_NUEVO = "nuevo"
 TIPO_ACTUALIZACION = "actualizacion"
 TIPO_OMITIDO = "aviso_omitido"
+TIPO_CANCELACION = "cancelacion"
 
 DIAS_POR_MES = 30.4375
 
@@ -56,6 +57,8 @@ CREATE TABLE IF NOT EXISTS reportes (
     actualizado     TEXT,
     recibido_en     TEXT NOT NULL,
     modificado_en   TEXT NOT NULL,
+    ausencias       INTEGER NOT NULL DEFAULT 0,  -- consultas seguidas en que la fuente no lo trajo
+    retirado        INTEGER NOT NULL DEFAULT 0,  -- la fuente lo retiró (o lo marcó eliminado)
     PRIMARY KEY (fuente, id_fuente)
 );
 CREATE INDEX IF NOT EXISTS ix_reportes_hora ON reportes (hora);
@@ -79,7 +82,8 @@ CREATE TABLE IF NOT EXISTS eventos (
     magnitud_maxima  REAL NOT NULL,
     tsunami          INTEGER NOT NULL DEFAULT 0,
     reportes         INTEGER NOT NULL DEFAULT 0,
-    reemplazado_por  INTEGER
+    reemplazado_por  INTEGER,
+    retractado_en    TEXT               -- todas sus fuentes lo retiraron (falso positivo)
 );
 CREATE INDEX IF NOT EXISTS ix_eventos_hora ON eventos (hora);
 CREATE INDEX IF NOT EXISTS ix_eventos_reemplazo ON eventos (reemplazado_por);
@@ -87,8 +91,9 @@ CREATE INDEX IF NOT EXISTS ix_eventos_reemplazo ON eventos (reemplazado_por);
 CREATE TABLE IF NOT EXISTS avisos (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     evento          INTEGER NOT NULL,
-    tipo            TEXT NOT NULL,      -- nuevo | actualizacion | aviso_omitido
-    motivo          TEXT,               -- en actualizaciones: regla | nivel | magnitud | afectados
+    tipo            TEXT NOT NULL,      -- nuevo | actualizacion | aviso_omitido | cancelacion
+    motivo          TEXT,               -- actualizacion: regla | nivel | magnitud | afectados;
+                                        -- cancelacion: retirado | eliminado
     creado_en       TEXT NOT NULL,
     reglas          TEXT NOT NULL,      -- "regional,cercano"
     nivel           TEXT NOT NULL,
@@ -102,6 +107,7 @@ CREATE TABLE IF NOT EXISTS avisos (
     fuentes         TEXT NOT NULL,
     tsunami         INTEGER NOT NULL DEFAULT 0,
     afectados       TEXT NOT NULL DEFAULT '[]',   -- JSON
+    referencias     TEXT NOT NULL DEFAULT '[]',   -- JSON: ids de avisos que cancela
     acusado_por     TEXT,
     acusado_en      TEXT
 );
@@ -150,6 +156,21 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 """
 
+# Columnas agregadas después de la primera versión del esquema: (tabla, columna, definición).
+_COLUMNAS_NUEVAS = (
+    ("reportes", "ausencias", "INTEGER NOT NULL DEFAULT 0"),
+    ("reportes", "retirado", "INTEGER NOT NULL DEFAULT 0"),
+    ("eventos", "retractado_en", "TEXT"),
+    ("avisos", "referencias", "TEXT NOT NULL DEFAULT '[]'"),
+)
+
+
+def _migrar(c: sqlite3.Connection) -> None:
+    for tabla, columna, definicion in _COLUMNAS_NUEVAS:
+        existentes = {f[1] for f in c.execute(f"PRAGMA table_info({tabla})")}
+        if columna not in existentes:
+            c.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}")
+
 
 def iso(momento: datetime | None) -> str | None:
     if momento is None:
@@ -181,7 +202,7 @@ def _reporte(fila: sqlite3.Row) -> Reporte:
         profundidad_km=fila["profundidad_km"], tipo_magnitud=fila["tipo_magnitud"],
         lugar=fila["lugar"], url=fila["url"], ids_alternos=tuple(_lista_csv(fila["ids_alternos"])),
         tsunami=bool(fila["tsunami"]), revisado=bool(fila["revisado"]),
-        actualizado=desde_iso(fila["actualizado"]),
+        actualizado=desde_iso(fila["actualizado"]), eliminado=bool(fila["retirado"]),
     )
 
 
@@ -195,6 +216,7 @@ def _aviso_dict(fila: sqlite3.Row) -> dict:
     d["reglas"] = _lista_csv(d["reglas"])
     d["fuentes"] = _lista_csv(d["fuentes"])
     d["afectados"] = json.loads(d["afectados"] or "[]")
+    d["referencias"] = json.loads(d.get("referencias") or "[]")
     d["tsunami"] = bool(d["tsunami"])
     d["regla"] = d["reglas"][0] if d["reglas"] else None
     return d
@@ -215,7 +237,7 @@ def _alerta_dict(fila: sqlite3.Row) -> dict:
 
 
 # Campos que, si cambian, obligan a reagrupar y reevaluar.
-_CAMPOS_RELEVANTES = ("hora", "lat", "lng", "magnitud", "profundidad_km", "tsunami")
+_CAMPOS_RELEVANTES = ("hora", "lat", "lng", "magnitud", "profundidad_km", "tsunami", "eliminado")
 
 
 @dataclass
@@ -223,6 +245,8 @@ class CambioReporte:
     clave: Clave
     cambiado: bool                                   # nuevo o con cambios relevantes
     eventos_previos: set[int] = field(default_factory=set)   # eventos de filas absorbidas por alias
+    retirado: bool = False                           # quedó retirado (la fuente lo marcó eliminado)
+    evento: int | None = None
 
 
 @dataclass
@@ -276,22 +300,24 @@ class Sesion:
         ).fetchall()
         valores = (iso(r.hora), r.lat, r.lng, r.profundidad_km, r.magnitud, r.tipo_magnitud, r.lugar,
                    r.url, int(r.tsunami), int(r.revisado), iso(r.actualizado),
-                   "," + _csv(r.ids_alternos) + ",")
+                   "," + _csv(r.ids_alternos) + ",", int(r.eliminado))
         k = clave(r)
 
         if len(filas) == 1 and filas[0]["id_fuente"] == r.id_fuente:
             fila = filas[0]
             anterior = _reporte(fila)
             if anterior == r:
-                return CambioReporte(k, False)
+                if fila["ausencias"]:
+                    self.c.execute("UPDATE reportes SET ausencias=0 WHERE fuente=? AND id_fuente=?", k)
+                return CambioReporte(k, False, evento=fila["evento"])
             relevante = any(getattr(anterior, c) != getattr(r, c) for c in _CAMPOS_RELEVANTES)
             self.c.execute(
                 """UPDATE reportes SET hora=?, lat=?, lng=?, profundidad_km=?, magnitud=?, tipo_magnitud=?,
-                   lugar=?, url=?, tsunami=?, revisado=?, actualizado=?, ids_alternos=?, modificado_en=?
-                   WHERE fuente=? AND id_fuente=?""",
+                   lugar=?, url=?, tsunami=?, revisado=?, actualizado=?, ids_alternos=?, retirado=?,
+                   ausencias=0, modificado_en=? WHERE fuente=? AND id_fuente=?""",
                 (*valores, iso(ahora), r.fuente, r.id_fuente),
             )
-            return CambioReporte(k, relevante)
+            return CambioReporte(k, relevante, retirado=r.eliminado, evento=fila["evento"])
 
         # Nuevo, o el mismo reporte con otro id: las filas viejas se reemplazan.
         filas = sorted(filas, key=lambda f: f["recibido_en"])
@@ -302,11 +328,33 @@ class Sesion:
             self.c.execute("DELETE FROM reportes WHERE fuente=? AND id_fuente=?", (f["fuente"], f["id_fuente"]))
         self.c.execute(
             """INSERT INTO reportes (hora, lat, lng, profundidad_km, magnitud, tipo_magnitud, lugar, url,
-               tsunami, revisado, actualizado, ids_alternos, fuente, id_fuente, evento, recibido_en,
-               modificado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               tsunami, revisado, actualizado, ids_alternos, retirado, fuente, id_fuente, evento, recibido_en,
+               modificado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (*valores, r.fuente, r.id_fuente, evento, recibido, iso(ahora)),
         )
-        return CambioReporte(k, True, previos)
+        return CambioReporte(k, True, previos, retirado=r.eliminado, evento=evento)
+
+    def registrar_presencia(self, fuente: str, presentes: set[str], desde: datetime,
+                            umbral: int) -> set[int]:
+        """Tras una consulta exitosa cuya lista está completa desde ``desde``:
+        los reportes guardados de esa fuente que no vinieron suman una
+        ausencia; al llegar a ``umbral`` seguidas quedan retirados. Devuelve
+        los eventos de los reportes recién retirados."""
+        eventos: set[int] = set()
+        filas = self.c.execute(
+            "SELECT id_fuente, ausencias, evento FROM reportes WHERE fuente=? AND hora >= ? AND retirado=0",
+            (fuente, iso(desde)),
+        ).fetchall()
+        for f in filas:
+            if f["id_fuente"] in presentes:
+                continue
+            ausencias = f["ausencias"] + 1
+            retirar = ausencias >= umbral
+            self.c.execute("UPDATE reportes SET ausencias=?, retirado=? WHERE fuente=? AND id_fuente=?",
+                           (ausencias, int(retirar), fuente, f["id_fuente"]))
+            if retirar and f["evento"] is not None:
+                eventos.add(f["evento"])
+        return eventos
 
     def reporte(self, k: Clave) -> tuple[Reporte, int | None] | None:
         fila = self.c.execute("SELECT * FROM reportes WHERE fuente=? AND id_fuente=?", k).fetchone()
@@ -320,7 +368,8 @@ class Sesion:
         encontrados: dict[Clave, tuple[Reporte, int | None]] = {}
         frontera: list[sqlite3.Row] = []
         for k in semillas:
-            fila = self.c.execute("SELECT * FROM reportes WHERE fuente=? AND id_fuente=?", k).fetchone()
+            fila = self.c.execute("SELECT * FROM reportes WHERE fuente=? AND id_fuente=? AND retirado=0",
+                                  k).fetchone()
             if fila:
                 frontera.append(fila)
         eventos_vistos: set[int] = set()
@@ -338,12 +387,13 @@ class Sesion:
                     eventos_pendientes.add(fila["evento"])
                 hora = desde_iso(fila["hora"])
                 nuevas.extend(self.c.execute(
-                    "SELECT * FROM reportes WHERE hora BETWEEN ? AND ?",
+                    "SELECT * FROM reportes WHERE hora BETWEEN ? AND ? AND retirado=0",
                     (iso(hora - ventana), iso(hora + ventana)),
                 ).fetchall())
             for evento in eventos_pendientes - eventos_vistos:
                 eventos_vistos.add(evento)
-                nuevas.extend(self.c.execute("SELECT * FROM reportes WHERE evento = ?", (evento,)).fetchall())
+                nuevas.extend(self.c.execute("SELECT * FROM reportes WHERE evento = ? AND retirado=0",
+                                             (evento,)).fetchall())
             eventos_pendientes = set()
             frontera = [f for f in nuevas if (f["fuente"], f["id_fuente"]) not in encontrados]
         return encontrados
@@ -367,7 +417,7 @@ class Sesion:
         self.c.execute(
             """UPDATE eventos SET actualizado_en=?, hora=?, lat=?, lng=?, profundidad_km=?, magnitud=?,
                tipo_magnitud=?, lugar=?, url=?, fuente=?, id_fuente=?, fuentes=?, magnitud_maxima=?,
-               tsunami=?, reportes=?, reemplazado_por=NULL WHERE id=?""",
+               tsunami=?, reportes=?, reemplazado_por=NULL, retractado_en=NULL WHERE id=?""",
             (iso(ahora), iso(principal.hora), principal.lat, principal.lng, principal.profundidad_km,
              principal.magnitud, principal.tipo_magnitud, principal.lugar, principal.url,
              principal.fuente, principal.id_fuente, _csv(sorted({r.fuente for r in grupo})),
@@ -380,6 +430,29 @@ class Sesion:
         if por is not None:
             # Lo que apuntaba al evento absorbido pasa a apuntar al que lo absorbió.
             self.c.execute("UPDATE eventos SET reemplazado_por=? WHERE reemplazado_por=?", (por, evento))
+
+    def tiene_retirados(self, evento: int) -> bool:
+        return self.c.execute("SELECT 1 FROM reportes WHERE evento=? AND retirado=1 LIMIT 1",
+                              (evento,)).fetchone() is not None
+
+    def retractar_evento(self, evento: int, ahora: datetime) -> None:
+        self.c.execute("UPDATE eventos SET retractado_en=?, reportes=0, actualizado_en=? WHERE id=?",
+                       (iso(ahora), iso(ahora), evento))
+
+    def hora_evento(self, evento: int) -> datetime | None:
+        fila = self.c.execute("SELECT hora FROM eventos WHERE id=?", (evento,)).fetchone()
+        return desde_iso(fila["hora"]) if fila else None
+
+    def eventos_recientes(self, desde: datetime) -> dict[int, list[Reporte]]:
+        """Eventos vigentes (ni absorbidos ni retractados) desde una hora, con sus reportes vivos."""
+        grupos: dict[int, list[Reporte]] = {}
+        for fila in self.c.execute(
+            """SELECT r.* FROM reportes r JOIN eventos e ON e.id = r.evento
+               WHERE e.hora >= ? AND e.reemplazado_por IS NULL AND e.retractado_en IS NULL
+               AND r.retirado = 0 ORDER BY r.evento""", (iso(desde),),
+        ):
+            grupos.setdefault(fila["evento"], []).append(_reporte(fila))
+        return grupos
 
     def _linaje(self, evento: int) -> list[int]:
         """El evento y todos los que fueron absorbidos por él."""
@@ -395,7 +468,8 @@ class Sesion:
         marcas = ",".join("?" * len(ids))
         filas = self.c.execute(
             f"""SELECT reglas, nivel, magnitud, afectados FROM avisos WHERE evento IN ({marcas})
-                AND tipo != ? ORDER BY id""", (*ids, TIPO_OMITIDO),
+                AND tipo IN (?, ?) AND id > ? ORDER BY id""",
+            (*ids, TIPO_NUEVO, TIPO_ACTUALIZACION, self._ultima_cancelacion(ids)),
         ).fetchall()
         if not filas:
             return None
@@ -408,6 +482,31 @@ class Sesion:
         ultimo = filas[-1]
         magnitud = max(f["magnitud"] for f in filas)
         return EstadoAviso(frozenset(reglas), ultimo["nivel"], magnitud, frozenset(afectados))
+
+    def _ultima_cancelacion(self, ids: list[int]) -> int:
+        marcas = ",".join("?" * len(ids))
+        fila = self.c.execute(f"SELECT MAX(id) FROM avisos WHERE evento IN ({marcas}) AND tipo = ?",
+                              (*ids, TIPO_CANCELACION)).fetchone()
+        return fila[0] or 0
+
+    def avisos_vigentes(self, evento: int) -> list[int]:
+        """Ids de avisos nuevo/actualizacion del evento aún no cancelados."""
+        ids = self._linaje(evento)
+        marcas = ",".join("?" * len(ids))
+        return [f[0] for f in self.c.execute(
+            f"SELECT id FROM avisos WHERE evento IN ({marcas}) AND tipo IN (?, ?) AND id > ? ORDER BY id",
+            (*ids, TIPO_NUEVO, TIPO_ACTUALIZACION, self._ultima_cancelacion(ids)))]
+
+    def insertar_cancelacion(self, evento: int, referencias: list[int], motivo: str, ahora: datetime) -> dict:
+        """Aviso ``cancelacion`` con los datos del último aviso que cancela."""
+        cursor = self.c.execute(
+            """INSERT INTO avisos (evento, tipo, motivo, creado_en, reglas, nivel, magnitud, hora, lat, lng,
+               profundidad_km, lugar, fuente, fuentes, tsunami, afectados, referencias)
+               SELECT ?, ?, ?, ?, reglas, nivel, magnitud, hora, lat, lng, profundidad_km, lugar, fuente,
+               fuentes, tsunami, afectados, ? FROM avisos WHERE id = ?""",
+            (evento, TIPO_CANCELACION, motivo, iso(ahora), json.dumps(referencias), referencias[-1]),
+        )
+        return _aviso_dict(self.c.execute("SELECT * FROM avisos WHERE id=?", (cursor.lastrowid,)).fetchone())
 
     def tiene_aviso(self, evento: int, tipo: str | None = None) -> bool:
         ids = self._linaje(evento)
@@ -502,6 +601,7 @@ class Almacen:
         with self._conexion() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(_ESQUEMA)
+            _migrar(c)
 
     # --- Conexiones ----------------------------------------------------------
 

@@ -12,7 +12,7 @@ De cada sismo se leen también:
   para reconocer que es el mismo reporte (``Reporte.ids_alternos``).
 - ``tsunami``: 1 si el evento es grande y oceánico. **No es una alerta de
   tsunami**: solo indica que hay que revisar los boletines oficiales.
-- ``status`` ("reviewed") y ``updated``.
+- ``status`` ("reviewed"; "deleted" marca ``Reporte.eliminado``) y ``updated``.
 """
 
 from __future__ import annotations
@@ -38,6 +38,8 @@ FEEDS = (
     (timedelta(days=6, hours=23), "week"),
     (timedelta(days=30), "month"),
 )
+# Período que cubre cada feed (para ``Resultado.ventana_desde``).
+COBERTURA = {"day": timedelta(days=1), "week": timedelta(days=7), "month": timedelta(days=30)}
 
 
 def url_feed(periodo: str = "day", nivel: str = "2.5") -> str:
@@ -78,6 +80,7 @@ def parsear(datos: dict) -> list[Reporte]:
                 ids_alternos=_ids(p.get("ids"), id_fuente),
                 tsunami=bool(p.get("tsunami")),
                 revisado=p.get("status") == "reviewed",
+                eliminado=p.get("status") == "deleted",
                 actualizado=_ms_a_utc(p["updated"]) if p.get("updated") is not None else None,
             ))
         except (KeyError, TypeError, ValueError) as e:
@@ -102,18 +105,24 @@ class FuenteUSGS(Fuente):
         self.reloj = reloj
         self._cache = CacheCondicional()
 
-    def url_para(self, desde: datetime | None) -> str:
+    def periodo_para(self, desde: datetime | None) -> str:
         atras = self.reloj() - desde if desde is not None else timedelta(0)
         for limite, periodo in FEEDS:
             if atras <= limite:
-                return url_feed(periodo, self.nivel)
-        return url_feed(FEEDS[-1][1], self.nivel)
+                return periodo
+        return FEEDS[-1][1]
+
+    def url_para(self, desde: datetime | None) -> str:
+        return url_feed(self.periodo_para(desde), self.nivel)
 
     def consultar(self, desde: datetime | None = None) -> Resultado:
-        url = self.url_para(desde)
+        periodo = self.periodo_para(desde)
+        url = url_feed(periodo, self.nivel)
+        # El feed trae todo lo de su período; se deja un margen de 10 min en el borde.
+        ventana = self.reloj() - COBERTURA[periodo] + timedelta(minutes=10)
         respuesta = self.cliente.get(url, self._cache.cabeceras(url))
         if respuesta.estado == 304 and self._cache.tiene(url):
-            return Resultado(reportes=list(self._cache.valor(url)), sin_cambios=True)
+            return Resultado(reportes=list(self._cache.valor(url)), sin_cambios=True, ventana_desde=ventana)
         if respuesta.estado != 200:
             raise FuenteNoDisponible(f"USGS respondió {respuesta.estado} para {url}")
         try:
@@ -125,4 +134,4 @@ class FuenteUSGS(Fuente):
         reportes = parsear(datos)
         self._cache.guardar(url, respuesta, reportes)
         self._cache.conservar_solo({url, url_feed("day", self.nivel)})
-        return Resultado(reportes=reportes)
+        return Resultado(reportes=reportes, ventana_desde=ventana)

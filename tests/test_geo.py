@@ -46,3 +46,10 @@ def test_intensidad_estimada_razonable_y_monotona():
     assert 1 <= geo.intensidad_estimada(2.0, 1000) <= 12
     assert geo.a_romano(6.4) == "VI"
     assert geo.a_romano(0.2) == "I"
+
+
+def test_coeficientes_allen_2012_y_sigma():
+    # Valor de referencia calculado a mano con la tabla 3 (M7, R=50 km).
+    assert geo.intensidad_estimada(7.0, 50) == pytest.approx(6.54, abs=0.01)
+    assert geo.sigma_intensidad(0) == pytest.approx(1.19)
+    assert geo.sigma_intensidad(1000) == pytest.approx(0.82, abs=0.01)

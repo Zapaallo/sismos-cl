@@ -23,6 +23,10 @@ class Resultado:
     reportes: list[Reporte] = field(default_factory=list)
     alertas: list[Alerta] = field(default_factory=list)
     sin_cambios: bool = False   # respuesta 304 / mismo contenido
+    # Si la fuente lo sabe: la lista de reportes está COMPLETA para sismos con
+    # hora >= ventana_desde. El motor lo usa para detectar reportes que la
+    # fuente retiró (falsos positivos). None = no se puede saber.
+    ventana_desde: datetime | None = None
 
 
 class Fuente(ABC):

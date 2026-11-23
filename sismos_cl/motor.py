@@ -11,6 +11,14 @@ Cada paso (``paso()``):
    reglas de los eventos tocados, registra avisos y alertas y la salud de
    las fuentes. Si algo falla, se deshace todo, incluido el avance de
    ``desde``: el próximo paso lo reintenta.
+
+   Retiros: si una fuente declara ``Resultado.ventana_desde`` (su lista está
+   completa desde esa hora), los reportes guardados que no vuelven en
+   ``ausencias_para_retirar`` consultas seguidas (o que llegan marcados
+   ``eliminado``) se retiran. Un evento que se queda sin reportes vivos se
+   retracta y, si se había avisado y tiene menos de
+   ``max_edad_actualizacion_min``, se emite un aviso ``cancelacion`` que
+   referencia los avisos que anula.
 3. Fuera de la transacción, llama a los suscriptores (``al_avisar``,
    ``al_alertar``). Una excepción en un suscriptor se registra y no afecta a
    los demás ni al motor.
@@ -21,6 +29,8 @@ a mano; el reloj es inyectable para las pruebas.
 
 from __future__ import annotations
 
+import importlib
+import inspect
 import logging
 import threading
 from collections import Counter
@@ -54,20 +64,43 @@ def _ahora() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# Fuentes que se pueden crear por nombre: nombre -> (módulo, clase).
+FUENTES_DISPONIBLES: dict[str, tuple[str, str]] = {
+    "csn": ("sismos_cl.fuentes.csn", "FuenteCSN"),
+    "usgs": ("sismos_cl.fuentes.usgs", "FuenteUSGS"),
+    "ptwc": ("sismos_cl.fuentes.ptwc", "FuentePtwc"),
+    "dmc": ("sismos_cl.fuentes.dmc", "FuenteDmc"),
+    "senapred": ("sismos_cl.fuentes.senapred", "FuenteSenapred"),
+    "conaf": ("sismos_cl.fuentes.conaf", "FuenteCONAF"),
+    "firms": ("sismos_cl.fuentes.firms", "FuenteFIRMS"),
+    "shoa": ("sismos_cl.fuentes.shoa", "FuenteShoa"),
+}
+
+
+def crear_fuente(nombre: str, cliente=None) -> Fuente:
+    """Crea una fuente por nombre (ver ``FUENTES_DISPONIBLES``)."""
+    try:
+        modulo, clase = FUENTES_DISPONIBLES[nombre]
+    except KeyError:
+        raise ValueError(f"fuente desconocida: {nombre!r} (hay: {', '.join(FUENTES_DISPONIBLES)})") from None
+    cls = getattr(importlib.import_module(modulo), clase)
+    if cliente is not None and "cliente" in inspect.signature(cls).parameters:
+        return cls(cliente=cliente)
+    return cls()
+
+
 def fuentes_por_defecto(config: Config) -> list[Fuente]:
-    """CSN y USGS según la configuración. Las fuentes de alertas oficiales se
-    agregan pasando ``fuentes=`` al motor."""
-    from sismos_cl.fuentes.csn import FuenteCSN
-    from sismos_cl.fuentes.usgs import FuenteUSGS
+    """Las fuentes de ``config.fuentes`` (por defecto CSN, USGS y PTWC), con un
+    cliente HTTP compartido."""
     from sismos_cl.transporte import USER_AGENT, ClienteHttp
 
     cliente = ClienteHttp(timeout_s=config.timeout_http_s, user_agent=config.user_agent or USER_AGENT)
-    fuentes: list[Fuente] = []
-    if config.csn_activo:
-        fuentes.append(FuenteCSN(cliente))
-    if config.usgs_activo:
-        fuentes.append(FuenteUSGS(cliente))
-    return fuentes
+    return [crear_fuente(nombre, cliente) for nombre in config.fuentes]
+
+
+def _firma(puntos: Sequence[PuntoInteres]) -> tuple:
+    return tuple(sorted((p.id, p.lat, p.lng, p.magnitud_min, p.radio_km,
+                         repr(sorted(p.etiquetas.items(), key=repr))) for p in puntos))
 
 
 @dataclass
@@ -110,6 +143,7 @@ class Motor:
         self._puntos: list[PuntoInteres] = list(puntos) if not callable(puntos) else []
         self._puntos_leidos_en: datetime | None = None
         self.error_puntos: str | None = None
+        self._firma_puntos: tuple | None = None
         self._ultima_purga: datetime | None = None
 
         self._candado = threading.Lock()
@@ -145,6 +179,22 @@ class Motor:
                 logger.error("sismos: no se pudieron leer los puntos de interés: %s", self.error_puntos)
             self._puntos_leidos_en = ahora
         return self._puntos
+
+    def actualizar_puntos(self, puntos: OrigenPuntos) -> list[dict]:
+        """Reemplaza los puntos de interés y recalcula los afectados de los
+        eventos recientes (``max_edad_actualizacion_min``). Emite
+        ``actualizacion`` solo donde crece el conjunto de afectados."""
+        with self._candado:
+            self._origen_puntos = puntos
+            self._puntos = list(puntos) if not callable(puntos) else []
+            self._puntos_leidos_en = None
+            ahora = self.reloj()
+            nuevos = self.puntos(ahora)
+            with self.almacen.sesion() as s:
+                avisos = self._reevaluar_recientes(s, nuevos, ahora, set())
+            self._firma_puntos = _firma(nuevos)
+        self._notificar(ResultadoPaso(avisos=avisos))
+        return avisos
 
     # --- Planificación de fuentes ------------------------------------------------
 
@@ -216,26 +266,40 @@ class Motor:
         with self.almacen.sesion() as s:
             semillas: list[Clave] = []
             eventos_extra: set[int] = set()
-            for _, res in recibidos:
+            for nombre, res in recibidos:
+                presentes: set[str] = set()
                 for r in res.reportes:
-                    if r.magnitud < self.config.magnitud_minima:
+                    presentes.add(r.id_fuente)
+                    presentes.update(r.ids_alternos)
+                    if r.magnitud < self.config.magnitud_minima and not r.eliminado:
                         continue
                     cambio = s.upsert_reporte(r, ahora)
-                    if cambio.cambiado:
+                    if cambio.retirado and cambio.evento is not None:
+                        eventos_extra.add(cambio.evento)        # eliminado por la fuente
+                    elif cambio.cambiado:
                         semillas.append(cambio.clave)
-                        eventos_extra |= cambio.eventos_previos
+                    eventos_extra |= cambio.eventos_previos
+                if res.ventana_desde is not None:
+                    desde = max(res.ventana_desde, ahora - self._ventana_reciente())
+                    eventos_extra |= s.registrar_presencia(nombre, presentes, desde,
+                                                           self.config.ausencias_para_retirar)
                 for a in res.alertas:
                     fila = s.guardar_alerta(a, ahora)
                     if fila is not None:
                         salida.alertas.append(fila)
 
             estados = {**self.estados, **nuevos_estados}
-            tocados = self._reagrupar(s, list(dict.fromkeys(semillas)), eventos_extra, ahora)
+            tocados, retractados = self._reagrupar(s, list(dict.fromkeys(semillas)), eventos_extra, ahora)
             salida.avisos = self._evaluar(s, tocados, puntos, estados, ahora)
+            salida.avisos += self._cancelar(s, retractados, ahora)
+            firma = _firma(puntos)
+            if self._firma_puntos is not None and firma != self._firma_puntos:
+                salida.avisos += self._reevaluar_recientes(s, puntos, ahora, set(tocados))
             for e in nuevos_estados.values():
                 s.guardar_estado_fuente(e)
         # Confirmada la transacción, el estado en memoria refleja lo guardado.
         self.estados.update(nuevos_estados)
+        self._firma_puntos = firma
 
         if self._ultima_purga is None or \
                 (ahora - self._ultima_purga).total_seconds() >= self.config.purga_cada_s:
@@ -243,12 +307,16 @@ class Motor:
             self._ultima_purga = ahora
         return salida
 
+    def _ventana_reciente(self) -> timedelta:
+        return timedelta(minutes=self.config.max_edad_actualizacion_min)
+
     def _reagrupar(self, s: Sesion, semillas: list[Clave], eventos_extra: set[int],
-                   ahora: datetime) -> dict[int, list[Reporte]]:
+                   ahora: datetime) -> tuple[dict[int, list[Reporte]], list[int]]:
         """Recalcula los grupos alrededor de los reportes cambiados. Devuelve
-        los eventos cuyo contenido cambió, con sus reportes."""
+        los eventos cuyo contenido cambió (con sus reportes) y los eventos
+        retractados (se quedaron sin reportes vivos)."""
         if not semillas and not eventos_extra:
-            return {}
+            return {}, []
         p = self.parametros
         vecinos = s.vecindario(semillas, p.ventana_s, eventos_extra)
         grupos = correlacion.agrupar((r for r, _ in vecinos.values()), p)
@@ -266,7 +334,8 @@ class Motor:
                 cambio = True
             else:
                 antes = {k for k, e in evento_de.items() if e == ev}
-                cambio = claves != antes or bool(claves & semillas_set)
+                # Un evento que perdió un reporte retirado también cambió.
+                cambio = claves != antes or bool(claves & semillas_set) or ev in eventos_extra
                 if cambio:
                     s.actualizar_evento(ev, principal, grupo, ahora)
             for k in claves:
@@ -277,11 +346,50 @@ class Motor:
                 tocados[ev] = grupo
 
         usados = set(nuevo_de.values())
-        for viejo in (set(evento_de.values()) | eventos_extra) - usados:
+        retractados: list[int] = []
+        for viejo in sorted((set(evento_de.values()) | eventos_extra) - usados):
             destinos = Counter(nuevo_de[k] for k, e in evento_de.items() if e == viejo and k in nuevo_de)
+            if not destinos and s.tiene_retirados(viejo):
+                s.retractar_evento(viejo, ahora)       # sus fuentes lo retiraron
+                retractados.append(viejo)
+                continue
             por = destinos.most_common(1)[0][0] if destinos else None
             s.marcar_reemplazado(viejo, por, ahora)
-        return tocados
+        return tocados, retractados
+
+    def _cancelar(self, s: Sesion, retractados: list[int], ahora: datetime) -> list[dict]:
+        avisos = []
+        for ev in retractados:
+            hora = s.hora_evento(ev)
+            if hora is None or ahora - hora > self._ventana_reciente():
+                continue
+            referencias = s.avisos_vigentes(ev)
+            if not referencias:
+                continue
+            aviso = s.insertar_cancelacion(ev, referencias, "retirado", ahora)
+            avisos.append(aviso)
+            logger.warning("sismos: evento %s retirado por sus fuentes; se cancelan los avisos %s", ev, referencias)
+        return avisos
+
+    def _reevaluar_recientes(self, s: Sesion, puntos: Sequence[PuntoInteres], ahora: datetime,
+                             excluir: set[int]) -> list[dict]:
+        """Tras cambiar los puntos: re-avisa eventos recientes ya avisados cuyo
+        conjunto de afectados crece."""
+        avisos = []
+        prioridad = self.parametros.prioridad
+        for ev, grupo in sorted(s.eventos_recientes(ahora - self._ventana_reciente()).items()):
+            if ev in excluir:
+                continue
+            anterior = s.ultimo_estado_avisado(ev)
+            if anterior is None:
+                continue
+            decision = reglas.evaluar(grupo, puntos, self.reglas, ahora)
+            if decision is None or not ({a.punto_id for a in decision.afectados} - anterior.afectados):
+                continue
+            principal = correlacion.principal(grupo, prioridad)
+            avisos.append(s.insertar_aviso(ev, TIPO_ACTUALIZACION, decision, principal, grupo, ahora,
+                                           "afectados"))
+        return avisos
 
     def _evaluar(self, s: Sesion, tocados: dict[int, list[Reporte]], puntos: Sequence[PuntoInteres],
                  estados: dict[str, EstadoFuente], ahora: datetime) -> list[dict]:
@@ -292,6 +400,16 @@ class Motor:
             if decision is None:
                 continue
             principal = correlacion.principal(grupo, prioridad)
+            anterior = s.ultimo_estado_avisado(ev)
+            if decision.omitido and anterior is not None:
+                # Ya avisado: las actualizaciones siguen hasta max_edad_actualizacion_min.
+                if decision.edad_min > self.reglas.max_edad_actualizacion_min:
+                    continue
+                motivo = reglas.motivo_actualizacion(anterior, decision, self.reglas)
+                if motivo is not None:
+                    avisos.append(s.insertar_aviso(ev, TIPO_ACTUALIZACION, decision, principal, grupo,
+                                                   ahora, motivo))
+                continue
             if decision.omitido:
                 # Solo si alguna fuente ya estaba en marcha cuando ocurrió: lo
                 # anterior a la primera consulta no es un aviso perdido.
@@ -302,7 +420,6 @@ class Motor:
                     logger.warning("sismos: aviso omitido (evento %s, M%.1f, %s)", ev, decision.magnitud,
                                    principal.lugar or "")
                 continue
-            anterior = s.ultimo_estado_avisado(ev)
             if anterior is None:
                 aviso = s.insertar_aviso(ev, TIPO_NUEVO, decision, principal, grupo, ahora)
             else:

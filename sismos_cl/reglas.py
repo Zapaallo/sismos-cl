@@ -16,9 +16,12 @@ Un evento se evalúa con **todos** sus reportes: basta que una fuente supere
 el umbral (criterio conservador). La magnitud del aviso es la mayor de los
 reportes que cumplieron alguna regla.
 
-Antigüedad: un evento más viejo que ``antiguedad_max_min`` al evaluarlo no
-avisa; la decisión sale marcada ``omitido`` para que el motor registre un
-``aviso_omitido`` (típicamente tras un corte de las fuentes).
+Antigüedad: un evento más viejo que ``antiguedad_max_min`` (60 min) al
+evaluarlo no genera aviso ``nuevo``; la decisión sale marcada ``omitido`` para
+que el motor registre un ``aviso_omitido`` (típicamente tras un corte). Las
+**actualizaciones** de un evento ya avisado siguen hasta
+``max_edad_actualizacion_min`` (6 h): las revisiones de magnitud llegan tarde
+y una subida de 6.2 a 7.5 tiene que llegar igual.
 """
 
 from __future__ import annotations
@@ -74,6 +77,7 @@ class ConfigReglas:
     tsunami_activo: bool = True
     tsunami_etiqueta: str = "costero"
     antiguedad_max_min: float = 60.0
+    max_edad_actualizacion_min: float = 360.0
     delta_magnitud_actualizacion: float = 0.5
     niveles: tuple[tuple[float, str], ...] = NIVELES
     estimar_intensidad: bool = True
@@ -117,7 +121,8 @@ class Decision:
     magnitud: float
     afectados: tuple[Afectado, ...]   # ordenados por distancia
     tsunami: bool = False
-    omitido: bool = False             # superó la antigüedad máxima: no se avisa
+    omitido: bool = False             # superó la antigüedad máxima: no se avisa como nuevo
+    edad_min: float = 0.0             # minutos desde el sismo al evaluar
 
     @property
     def regla(self) -> str:
@@ -209,6 +214,7 @@ def evaluar(
         afectados=tuple(a for _, _, a in lista),
         tsunami=any(r.tsunami for r in reportes),
         omitido=ahora - hora > timedelta(minutes=cfg.antiguedad_max_min),
+        edad_min=(ahora - hora).total_seconds() / 60,
     )
 
 

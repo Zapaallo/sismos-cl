@@ -57,8 +57,10 @@ motor.salud()                            # estado de cada fuente
 
 ### Fuentes
 
-Por defecto el motor usa **CSN** y **USGS**. Las fuentes de alertas oficiales
-se agregan explícitamente:
+Por defecto el motor usa **CSN**, **USGS** y **PTWC**. Las demás (`dmc`,
+`senapred`, `conaf`, `firms`, `shoa`) se activan por configuración
+(`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,usgs,ptwc,dmc`), o pasando las
+instancias:
 
 ```python
 from sismos_cl.fuentes.csn import FuenteCSN
@@ -95,9 +97,17 @@ atribución de cada fuente.
   tras un corte), para mostrar "posibles avisos omitidos".
 - Se re-avisa como `actualizacion` si aparece una regla nueva, sube el nivel
   (menor < moderado 5 < fuerte 6 < mayor 7 < gran 8), la magnitud sube ≥ 0.5
-  o crece el conjunto de puntos afectados.
+  o crece el conjunto de puntos afectados. Las actualizaciones siguen hasta
+  6 h después del sismo (`max_edad_actualizacion_min`): las revisiones de
+  magnitud suelen llegar tarde.
+- Si todas las fuentes retiran un evento (no vuelve en 3 consultas seguidas,
+  o USGS lo marca `deleted`) se emite un aviso `cancelacion` con
+  `referencias` a los avisos que anula (solo dentro de esas 6 h).
+- `motor.actualizar_puntos(puntos)` recalcula los eventos de las últimas 6 h y
+  re-avisa solo donde crece el conjunto de afectados.
 - La intensidad que acompaña a cada afectado es una **estimación** (ecuación
-  de Allen, Wald y Worden 2012), útil para ordenar, no para decidir.
+  de Allen, Wald y Worden 2012, calibrada para corteza activa), útil para
+  ordenar, no para decidir. `geo.sigma_intensidad()` da su incertidumbre.
 
 ## Configuración
 
@@ -114,7 +124,8 @@ SISMOS_ANTIGUEDAD_MAX_MIN=60
 SISMOS_INTERVALOS_S=csn:60,usgs:60
 SISMOS_RETENCION_REPORTES_DIAS=90
 SISMOS_RETENCION_AVISOS_MESES=24
-SISMOS_CSN_ACTIVO=1
+SISMOS_FUENTES=csn,usgs,ptwc
+SISMOS_MAX_EDAD_ACTUALIZACION_MIN=360
 ```
 
 La lista completa de campos está en `sismos_cl/config.py`.

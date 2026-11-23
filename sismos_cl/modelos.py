@@ -29,7 +29,8 @@ class Reporte:
     tsunami: bool = False                # la fuente marca posible tsunami
     revisado: bool = False               # False = preliminar
     actualizado: datetime | None = None  # última modificación según la fuente, UTC
-    autoridad: str | None = None         # quién calculó la solución, si la fuente es un agregador (p. ej. EMSC con auth=CSN)
+    eliminado: bool = False              # la fuente lo marca borrado (USGS status "deleted")
+    autoridad: str | None = None         # quién calculó la solución en un agregador (p. ej. EMSC con auth=CSN)
 
 
 class TipoAlerta(str, Enum):

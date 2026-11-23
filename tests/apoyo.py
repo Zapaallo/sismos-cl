@@ -58,6 +58,7 @@ class FuenteFalsa(Fuente):
         self.reportes = list(reportes or [])
         self.alertas: list = []
         self.caida = False
+        self.ventana_desde: datetime | None = None   # para simular retiros
         self.al_consultar = al_consultar
         self.desdes: list[datetime | None] = []
 
@@ -66,7 +67,7 @@ class FuenteFalsa(Fuente):
         if self.caida:
             raise FuenteNoDisponible(f"{self.nombre} caída")
         reportes = self.al_consultar(desde) if self.al_consultar else self.reportes
-        return Resultado(reportes=list(reportes), alertas=list(self.alertas))
+        return Resultado(reportes=list(reportes), alertas=list(self.alertas), ventana_desde=self.ventana_desde)
 
 
 class ClienteFalso:

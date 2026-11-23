@@ -50,7 +50,10 @@ evento.
 fuente más prioritaria (CSN > USGS > otras). Las reglas evalúan todos los
 reportes del evento: basta que una fuente supere un umbral.
 
-**Avisos.** Tipos `nuevo`, `actualizacion` (con `motivo`) y `aviso_omitido`.
+**Avisos.** Tipos `nuevo`, `actualizacion` (con `motivo`), `aviso_omitido`
+y `cancelacion` (con `referencias` a los avisos que anula). Un `nuevo` exige
+que el sismo tenga ≤ 60 min; las actualizaciones y cancelaciones valen hasta
+6 h (`max_edad_actualizacion_min`).
 El id es `AUTOINCREMENT`: nunca retrocede ni se reutiliza tras purgar, así un
 cliente SSE se pone al día con `avisos(despues_de=Last-Event-ID)`.
 
@@ -64,6 +67,25 @@ la semana o el mes. Si algo falla al procesar, la transacción se deshace y
 registra `aviso_omitido` (una vez) solo si alguna de sus fuentes ya había
 tenido su primer éxito cuando ocurrió el sismo; lo anterior a la instalación
 no cuenta como omitido.
+
+**Retiros (falsos positivos).** Una fuente puede declarar
+`Resultado.ventana_desde`: su lista está completa desde esa hora (CSN: inicio
+del primer día leído; USGS: período del feed menos 10 min). Cada reporte
+guardado de esa ventana que no vuelve suma una ausencia; con 3 seguidas (o
+`eliminado=True`, p. ej. USGS `status=deleted`) queda retirado y fuera de la
+correlación. Si un evento se queda sin reportes vivos se marca
+`retractado_en` y, si se había avisado, se emite `cancelacion`. Si el reporte
+reaparece, vuelve a la correlación.
+
+**Cambio de puntos.** `Motor.actualizar_puntos()` (o un origen de puntos que
+cambia entre recargas) reevalúa los eventos vigentes de las últimas 6 h que ya
+tenían aviso y emite `actualizacion` (motivo `afectados`) solo si el conjunto
+de afectados crece.
+
+**Fuentes.** `motor.FUENTES_DISPONIBLES` registra las fuentes por nombre;
+`Config.fuentes` elige cuáles crea `fuentes_por_defecto` (CSN, USGS y PTWC
+por defecto). Las alertas oficiales pasan por el mismo ciclo: se guardan en
+`alertas` con su ciclo CAP y llegan a `al_alertar`.
 
 **Backoff.** Tras `n` fallos seguidos, la fuente espera `intervalo × 2ⁿ`
 (tope `backoff_max_s`, 15 min). Un éxito lo reinicia.

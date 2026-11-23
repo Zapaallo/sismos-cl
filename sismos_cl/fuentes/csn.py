@@ -235,7 +235,8 @@ class FuenteCSN(Fuente):
     def consultar(self, desde: datetime | None = None) -> Resultado:
         ahora = self.reloj()
         reportes: list[Reporte] = []
-        urls = {url_catalogo(dia): dia for dia in self.dias(desde)}
+        dias = self.dias(desde)
+        urls = {url_catalogo(dia): dia for dia in dias}
         todos_304 = True
 
         for url, dia in urls.items():
@@ -259,4 +260,6 @@ class FuenteCSN(Fuente):
 
         # Solo se guarda la caché de los días que se siguen consultando.
         self._cache.conservar_solo({url_catalogo(d) for d in self.dias()})
-        return Resultado(reportes=reportes, sin_cambios=todos_304)
+        # Cada catálogo trae todos los sismos de su día: la lista está completa
+        # desde el inicio del primer día leído.
+        return Resultado(reportes=reportes, sin_cambios=todos_304, ventana_desde=_inicio(dias[0]))

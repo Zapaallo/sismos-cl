@@ -30,8 +30,9 @@ class Config:
     purga_cada_s: float = 3600
 
     # --- Fuentes --------------------------------------------------------------
-    csn_activo: bool = True
-    usgs_activo: bool = True
+    # Fuentes que crea ``fuentes_por_defecto`` (ver ``motor.FUENTES_DISPONIBLES``).
+    # Opcionales: "dmc", "senapred", "conaf", "firms", "shoa".
+    fuentes: tuple[str, ...] = ("csn", "usgs", "ptwc")
     # Intervalo por fuente (s). Las que no estén usan el ``intervalo_s`` de la fuente.
     intervalos_s: Mapping[str, float] = field(default_factory=dict, hash=False)
     backoff_max_s: float = 900
@@ -58,7 +59,12 @@ class Config:
     tsunami_activo: bool = True
     tsunami_etiqueta: str = "costero"
     antiguedad_max_min: float = 60
+    # Hasta cuándo (desde la hora del sismo) se emiten actualizaciones y
+    # cancelaciones, y se recalculan afectados al cambiar los puntos.
+    max_edad_actualizacion_min: float = 360
     delta_magnitud_actualizacion: float = 0.5
+    # Consultas exitosas seguidas sin un reporte para darlo por retirado.
+    ausencias_para_retirar: int = 3
     estimar_intensidad: bool = True
 
     # --- Motor ----------------------------------------------------------------
@@ -75,6 +81,7 @@ class Config:
             tsunami_activo=self.tsunami_activo,
             tsunami_etiqueta=self.tsunami_etiqueta,
             antiguedad_max_min=self.antiguedad_max_min,
+            max_edad_actualizacion_min=self.max_edad_actualizacion_min,
             delta_magnitud_actualizacion=self.delta_magnitud_actualizacion,
             estimar_intensidad=self.estimar_intensidad,
         )
@@ -93,7 +100,7 @@ class Config:
         """Valores por defecto, luego variables ``SISMOS_<CAMPO>``, luego ``sobre``.
 
         Formatos: booleanos ``1/0, true/false, si/no``; tuplas separadas por
-        coma (``SISMOS_REGION_BBOX=-57,-17,-80,-66``; vacío = la regla regional
+        coma (``SISMOS_FUENTES=csn,usgs,ptwc,dmc``, ``SISMOS_REGION_BBOX=-57,-17,-80,-66``; vacío = la regla regional
         aplica en cualquier lugar);
         ``SISMOS_INTERVALOS_S=csn:60,usgs:90``.
         """

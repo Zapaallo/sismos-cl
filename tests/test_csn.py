@@ -161,3 +161,10 @@ def test_un_dia_anterior_ausente_tras_un_corte_es_error():
     fuente, _, _ = preparar(datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc), {hoy: HTML})
     with pytest.raises(csn.FormatoCambiado):
         fuente.consultar(desde=datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc) - timedelta(days=1))
+
+
+def test_ventana_completa_desde_el_primer_dia_leido():
+    paginas = {csn.url_catalogo(date(2026, 10, d)): HTML for d in (6, 7)}
+    fuente, _, _ = preparar(datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc), paginas)
+    res = fuente.consultar(desde=datetime(2026, 10, 6, 20, 0, tzinfo=timezone.utc))
+    assert res.ventana_desde == datetime(2026, 10, 6, tzinfo=timezone.utc)
