@@ -220,7 +220,9 @@ def normalizar(r: Reporte) -> Reporte:
     return replace(r, hora=desde_iso(iso(r.hora)), actualizado=desde_iso(iso(r.actualizado)))
 
 
-def _aviso_dict(fila: sqlite3.Row) -> dict:
+def aviso_a_dict(fila: sqlite3.Row) -> dict:
+    """Fila de ``avisos`` como dict listo para entregar: listas en vez de CSV,
+    ``afectados`` y ``referencias`` decodificados, ``regla`` principal."""
     d = dict(fila)
     d["reglas"] = _lista_csv(d["reglas"])
     d["fuentes"] = _lista_csv(d["fuentes"])
@@ -231,11 +233,22 @@ def _aviso_dict(fila: sqlite3.Row) -> dict:
     return d
 
 
-def _evento_dict(fila: sqlite3.Row) -> dict:
+def evento_a_dict(fila: sqlite3.Row) -> dict:
+    """Fila de ``eventos`` como dict listo para entregar."""
     d = dict(fila)
     d["fuentes"] = _lista_csv(d["fuentes"])
     d["tsunami"] = bool(d["tsunami"])
     return d
+
+
+# Nombres anteriores (privados), se mantienen por compatibilidad.
+_aviso_dict = aviso_a_dict
+_evento_dict = evento_a_dict
+
+_SQL_ULTIMO_AVISO = """SELECT * FROM avisos WHERE evento = ? OR evento IN
+    (SELECT id FROM eventos WHERE reemplazado_por = ?) ORDER BY id DESC LIMIT 1"""
+
+Cursor = tuple[str, int]   # (hora ISO, id) del último evento de la página
 
 
 def _alerta_dict(fila: sqlite3.Row) -> dict:
@@ -539,7 +552,7 @@ class Sesion:
             (evento, TIPO_CANCELACION, motivo, iso(ahora), json.dumps(referencias), DESCARTADO,
              referencias[-1]),
         )
-        return _aviso_dict(self.c.execute("SELECT * FROM avisos WHERE id=?", (cursor.lastrowid,)).fetchone())
+        return aviso_a_dict(self.c.execute("SELECT * FROM avisos WHERE id=?", (cursor.lastrowid,)).fetchone())
 
     def tiene_aviso(self, evento: int, tipo: str | None = None) -> bool:
         ids = self._linaje(evento)
@@ -563,7 +576,7 @@ class Sesion:
              json.dumps([a.como_dict() for a in decision.afectados], ensure_ascii=False),
              confirmacion(grupo), principal.magnitud),
         )
-        return _aviso_dict(self.c.execute("SELECT * FROM avisos WHERE id=?", (cursor.lastrowid,)).fetchone())
+        return aviso_a_dict(self.c.execute("SELECT * FROM avisos WHERE id=?", (cursor.lastrowid,)).fetchone())
 
     # --- Alertas -------------------------------------------------------------
 
@@ -670,7 +683,22 @@ class Almacen:
     def eventos(self, desde: datetime, hasta: datetime | None = None, limite: int = 500,
                 incluir_reemplazados: bool = False) -> list[dict]:
         """Eventos con hora en [desde, hasta], del más reciente al más antiguo,
-        cada uno con su último aviso (o ``None``)."""
+        cada uno con su último aviso (o ``None``). Sin paginación: ver
+        ``listar_eventos``."""
+        return self.listar_eventos(desde, hasta, limite=limite, incluir_reemplazados=incluir_reemplazados)[0]
+
+    def listar_eventos(self, desde: datetime, hasta: datetime | None = None, min_magnitud: float | None = None,
+                       limite: int = 100, cursor: Cursor | None = None,
+                       incluir_reemplazados: bool = False) -> tuple[list[dict], Cursor | None]:
+        """Página de eventos con hora en [desde, hasta], del más reciente al más antiguo.
+
+        - ``min_magnitud`` compara con la magnitud máxima entre fuentes.
+        - Paginación por *keyset* ``(hora, id)``: pasa como ``cursor`` el
+          segundo valor devuelto para pedir la página siguiente; ``None`` =
+          no hay más.
+        - Cada evento trae ``aviso``: su último aviso (o ``None``), contando
+          los de eventos que absorbió.
+        """
         sql = "SELECT * FROM eventos WHERE hora >= ?"
         parametros: list = [iso(desde)]
         if hasta is not None:
@@ -678,25 +706,41 @@ class Almacen:
             parametros.append(iso(hasta))
         if not incluir_reemplazados:
             sql += " AND reemplazado_por IS NULL"
-        sql += " ORDER BY hora DESC LIMIT ?"
-        parametros.append(limite)
+        if min_magnitud is not None:
+            sql += " AND magnitud_maxima >= ?"
+            parametros.append(min_magnitud)
+        if cursor is not None:
+            sql += " AND (hora < ? OR (hora = ? AND id < ?))"
+            parametros += [cursor[0], cursor[0], cursor[1]]
+        sql += " ORDER BY hora DESC, id DESC LIMIT ?"
+        parametros.append(limite + 1)
         with self._conexion() as c:
-            eventos = [_evento_dict(f) for f in c.execute(sql, parametros)]
+            filas = c.execute(sql, parametros).fetchall()
+            eventos = [evento_a_dict(f) for f in filas[:limite]]
             for e in eventos:
-                fila = c.execute(
-                    """SELECT * FROM avisos WHERE evento = ? OR evento IN
-                       (SELECT id FROM eventos WHERE reemplazado_por = ?) ORDER BY id DESC LIMIT 1""",
-                    (e["id"], e["id"]),
-                ).fetchone()
-                e["aviso"] = _aviso_dict(fila) if fila else None
-        return eventos
+                fila = c.execute(_SQL_ULTIMO_AVISO, (e["id"], e["id"])).fetchone()
+                e["aviso"] = aviso_a_dict(fila) if fila else None
+        siguiente = (eventos[-1]["hora"], eventos[-1]["id"]) if len(filas) > limite else None
+        return eventos, siguiente
+
+    def avisos_de_evento(self, evento: int) -> list[dict]:
+        """Todos los avisos de un evento (y de los que absorbió), en orden de id."""
+        with self._conexion() as c:
+            return [aviso_a_dict(f) for f in c.execute(
+                """SELECT * FROM avisos WHERE evento = ? OR evento IN
+                   (SELECT id FROM eventos WHERE reemplazado_por = ?) ORDER BY id""", (evento, evento))]
+
+    def aviso(self, aviso: int) -> dict | None:
+        with self._conexion() as c:
+            fila = c.execute("SELECT * FROM avisos WHERE id = ?", (aviso,)).fetchone()
+        return aviso_a_dict(fila) if fila else None
 
     def evento(self, evento: int) -> dict | None:
         with self._conexion() as c:
             fila = c.execute("SELECT * FROM eventos WHERE id=?", (evento,)).fetchone()
             if not fila:
                 return None
-            d = _evento_dict(fila)
+            d = evento_a_dict(fila)
             d["reportes"] = [_reporte(f) for f in c.execute(
                 "SELECT * FROM reportes WHERE evento=? ORDER BY fuente", (evento,))]
             return d
@@ -724,7 +768,7 @@ class Almacen:
         where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
         orden = "ASC" if despues_de is not None else "DESC"
         with self._conexion() as c:
-            return [_aviso_dict(f) for f in c.execute(
+            return [aviso_a_dict(f) for f in c.execute(
                 f"SELECT * FROM avisos{where} ORDER BY id {orden} LIMIT ?", (*parametros, limite))]
 
     def ultimo_id_aviso(self) -> int:

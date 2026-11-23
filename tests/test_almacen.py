@@ -191,3 +191,31 @@ def test_lectores_concurrentes_no_bloquean(almacen):
             assert lector.execute("SELECT COUNT(*) FROM reportes").fetchone()[0] == 0
         finally:
             lector.close()
+
+
+def test_listar_eventos_paginado_y_filtrado(almacen):
+    with almacen.sesion() as s:
+        for i in range(5):
+            r = reporte(id_fuente=f"u{i}", segundos=-60 * i, mag=3.0 + i)
+            s.upsert_reporte(r, AHORA)
+            s.asignar_evento(("usgs", r.id_fuente), s.crear_evento(r, [r], AHORA))
+    pagina, cursor = almacen.listar_eventos(AHORA - timedelta(hours=1), limite=2)
+    assert [e["id_fuente"] for e in pagina] == ["u0", "u1"]
+    pagina2, cursor2 = almacen.listar_eventos(AHORA - timedelta(hours=1), limite=2, cursor=cursor)
+    assert [e["id_fuente"] for e in pagina2] == ["u2", "u3"]
+    pagina3, cursor3 = almacen.listar_eventos(AHORA - timedelta(hours=1), limite=2, cursor=cursor2)
+    assert [e["id_fuente"] for e in pagina3] == ["u4"] and cursor3 is None
+    grandes, _ = almacen.listar_eventos(AHORA - timedelta(hours=1), min_magnitud=6.0)
+    assert [e["id_fuente"] for e in grandes] == ["u3", "u4"]
+    assert almacen.eventos(AHORA - timedelta(hours=1)) == almacen.listar_eventos(AHORA - timedelta(hours=1),
+                                                                                limite=500)[0]
+
+
+def test_avisos_de_evento_y_aviso(almacen):
+    from sismos_cl import almacen as modulo
+
+    a = insertar_aviso(almacen, reporte())
+    assert [x["id"] for x in almacen.avisos_de_evento(a["evento"])] == [a["id"]]
+    assert almacen.aviso(a["id"])["id"] == a["id"]
+    assert almacen.aviso(999) is None
+    assert modulo._aviso_dict is modulo.aviso_a_dict and modulo._evento_dict is modulo.evento_a_dict

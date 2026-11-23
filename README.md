@@ -1,7 +1,7 @@
 # sismos-cl
 
 Sismos, tsunamis y alertas de emergencia de Chile en un solo flujo: lee las
-fuentes públicas (CSN, USGS, PTWC/NOAA, SENAPRED), une los reportes de un
+fuentes públicas (CSN, EMSC, GFZ, USGS, PTWC/NOAA, SENAPRED), une los reportes de un
 mismo evento, decide qué es relevante para tus puntos de interés y entrega
 los avisos.
 
@@ -57,10 +57,12 @@ motor.salud()                            # estado de cada fuente
 
 ### Fuentes
 
-Por defecto el motor usa **CSN**, **USGS** y **PTWC**. Las demás (`dmc`,
-`senapred`, `conaf`, `firms`, `shoa`) se activan por configuración
-(`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,usgs,ptwc,dmc`), o pasando las
-instancias:
+Por defecto el motor usa **CSN**, **EMSC**, **USGS** y **PTWC**, más el
+websocket de EMSC (`emsc_ws`) si está instalada la biblioteca `websockets`
+(`pip install "sismos-cl[tiempo-real]"`; se apaga con `emsc_ws_auto=False`).
+Las demás (`gfz`, `dmc`, `senapred`, `conaf`, `firms`, `shoa`) se activan por
+configuración (`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,emsc,usgs,ptwc,gfz`),
+o pasando las instancias:
 
 ```python
 from sismos_cl.fuentes.csn import FuenteCSN
@@ -76,12 +78,24 @@ Cualquier clase que implemente `Fuente.consultar(desde) -> Resultado`
 Detalle de cada origen de datos: [docs/FUENTES_SISMOS.md](docs/FUENTES_SISMOS.md)
 y [docs/FUENTES_ALERTAS.md](docs/FUENTES_ALERTAS.md).
 
-### Atribución
+### Términos y autorizaciones
 
-Todo lo que muestres con datos del CSN debe citar: **Centro Sismológico
-Nacional, Universidad de Chile** (`sismos_cl.fuentes.csn.ATRIBUCION`). Los
-datos de USGS provienen del U.S. Geological Survey. `motor.salud()` incluye la
-atribución de cada fuente.
+**Datos de terceros.** sismos-cl es software MIT: la licencia cubre solo el código. Los datos
+sísmicos pertenecen a quien los publica, y quien despliega el servicio debe respetar sus términos:
+
+| Fuente | Términos | Atribución obligatoria | ¿Uso corporativo? |
+|---|---|---|---|
+| CSN (`csn`) | [Uso de datos](https://www.sismologia.cl/accesos/uso-de-datos.html): libre solo con fines académicos y de divulgación | "Centro Sismológico Nacional, Universidad de Chile" | **Requiere aprobación expresa y por escrito del CSN** (ver borrador de solicitud en [docs/FUENTES_SISMOS.md](docs/FUENTES_SISMOS.md) §1.4). Sin ella, deja `csn` fuera de `fuentes` |
+| EMSC (`emsc`, `emsc_ws`) | [CC BY 4.0](https://seismicportal.eu/terms.html) | "EMSC-CSEM SeismicPortal, https://www.seismicportal.eu" | Sí, citando. Los eventos con `autoridad="CSN"` son soluciones del CSN: cita también al CSN |
+| GFZ GEOFON (`gfz`) | [CC BY 4.0](https://geofon.gfz.de/eqinfo/faq/) | "GEOFON, GFZ Helmholtz Centre for Geosciences" | Sí, citando. Máximo una consulta por minuto |
+| USGS (`usgs`) | Dominio público | "U.S. Geological Survey" (recomendada) | Sí |
+| NOAA PTWC (`ptwc`) | Dominio público | "NOAA/NWS Pacific Tsunami Warning Center" (recomendada) | Sí. La autoridad de tsunami en Chile es SHOA/SENAPRED |
+
+El repositorio no redistribuye catálogos: los fixtures de prueba son unos pocos registros con su
+atribución o datos sintéticos. Ninguna fuente de este paquete es un sistema de alerta temprana;
+ante un sismo mayor o una alerta de tsunami, sigue las instrucciones de SENAPRED y del SHOA.
+
+`motor.salud()` incluye la atribución de cada fuente.
 
 ## Reglas
 
@@ -103,11 +117,35 @@ atribución de cada fuente.
 - Si todas las fuentes retiran un evento (no vuelve en 3 consultas seguidas,
   o USGS lo marca `deleted`) se emite un aviso `cancelacion` con
   `referencias` a los avisos que anula (solo dentro de esas 6 h).
+- Cada evento lleva un estado de **confirmación**: `preliminar` (solo
+  soluciones automáticas), `informado` (solución del CSN vista vía EMSC),
+  `confirmado` (reporte del CSN o solución revisada de USGS/GFZ) o
+  `descartado`. Un preliminar de una sola fuente que ninguna otra fuente
+  sísmica corrobora en 20 min se descarta y, si se había avisado, se cancela
+  (motivo `no_confirmado`). Al confirmarse, si la magnitud mostrada cambia
+  ≥ 0.3 cruzando un umbral, se emite `actualizacion` (motivo `confirmacion`).
+  La prioridad para mostrar es CSN > GFZ > USGS > EMSC; un reporte de EMSC con
+  `autoridad="CSN"` cuenta como del CSN si no hay reporte propio del CSN.
 - `motor.actualizar_puntos(puntos)` recalcula los eventos de las últimas 6 h y
   re-avisa solo donde crece el conjunto de afectados.
 - La intensidad que acompaña a cada afectado es una **estimación** (ecuación
   de Allen, Wald y Worden 2012, calibrada para corteza activa), útil para
   ordenar, no para decidir. `geo.sigma_intensidad()` da su incertidumbre.
+
+## Servicio HTTP
+
+Opcional (`pip install "sismos-cl[servicio]"`): API de lectura, acuse de
+avisos, stream en vivo (SSE con `Last-Event-ID`) y webhooks firmados, sobre el
+mismo motor y la misma base.
+
+```bash
+sismos-cl servir --host 127.0.0.1 --port 8000
+```
+
+Detalle de endpoints, autenticación y configuración: [docs/SERVICIO.md](docs/SERVICIO.md).
+Desde código, las mismas lecturas están en `Almacen.listar_eventos()` (con
+paginación por cursor), `Almacen.avisos_de_evento()`, `Almacen.aviso()`,
+`Almacen.avisos(despues_de=...)` y `Motor.puntos`.
 
 ## Configuración
 
@@ -124,7 +162,9 @@ SISMOS_ANTIGUEDAD_MAX_MIN=60
 SISMOS_INTERVALOS_S=csn:60,usgs:60
 SISMOS_RETENCION_REPORTES_DIAS=90
 SISMOS_RETENCION_AVISOS_MESES=24
-SISMOS_FUENTES=csn,usgs,ptwc
+SISMOS_FUENTES=csn,emsc,usgs,ptwc
+SISMOS_EMSC_WS_AUTO=1
+SISMOS_DESCARTAR_PRELIMINAR_MIN=20
 SISMOS_MAX_EDAD_ACTUALIZACION_MIN=360
 ```
 

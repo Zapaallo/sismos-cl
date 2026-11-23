@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any
 
-from sismos_cl.almacen import Almacen, _aviso_dict, _evento_dict, iso
+from sismos_cl.almacen import Almacen, iso
 
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS servicio_alertas (
@@ -126,43 +126,14 @@ class Registro:
 
     def eventos(self, desde: datetime, min_magnitud: float | None, limite: int,
                 cursor: tuple[str, int] | None) -> tuple[list[dict], tuple[str, int] | None]:
-        """Eventos con hora ≥ ``desde`` (más reciente primero), sin los
-        reemplazados. ``min_magnitud`` compara con la magnitud máxima entre
-        fuentes. Paginación por *keyset* ``(hora, id)``; devuelve el cursor
-        de la página siguiente o ``None``."""
-        sql = "SELECT * FROM eventos WHERE hora >= ? AND reemplazado_por IS NULL"
-        parametros: list[Any] = [iso(desde)]
-        if min_magnitud is not None:
-            sql += " AND magnitud_maxima >= ?"
-            parametros.append(min_magnitud)
-        if cursor is not None:
-            sql += " AND (hora < ? OR (hora = ? AND id < ?))"
-            parametros += [cursor[0], cursor[0], cursor[1]]
-        sql += " ORDER BY hora DESC, id DESC LIMIT ?"
-        parametros.append(limite + 1)
-        with self.conexion() as c:
-            filas = c.execute(sql, parametros).fetchall()
-            eventos = [_evento_dict(f) for f in filas[:limite]]
-            for e in eventos:
-                fila = c.execute(
-                    """SELECT * FROM avisos WHERE evento = ? OR evento IN
-                       (SELECT id FROM eventos WHERE reemplazado_por = ?) ORDER BY id DESC LIMIT 1""",
-                    (e["id"], e["id"]),
-                ).fetchone()
-                e["aviso"] = _aviso_dict(fila) if fila else None
-        siguiente = (eventos[-1]["hora"], eventos[-1]["id"]) if len(filas) > limite else None
-        return eventos, siguiente
+        """Ver ``Almacen.listar_eventos``."""
+        return self.almacen.listar_eventos(desde, min_magnitud=min_magnitud, limite=limite, cursor=cursor)
 
     def avisos_de_evento(self, evento: int) -> list[dict]:
-        with self.conexion() as c:
-            return [_aviso_dict(f) for f in c.execute(
-                """SELECT * FROM avisos WHERE evento = ? OR evento IN
-                   (SELECT id FROM eventos WHERE reemplazado_por = ?) ORDER BY id""", (evento, evento))]
+        return self.almacen.avisos_de_evento(evento)
 
     def aviso(self, aviso: int) -> dict | None:
-        with self.conexion() as c:
-            fila = c.execute("SELECT * FROM avisos WHERE id = ?", (aviso,)).fetchone()
-        return _aviso_dict(fila) if fila else None
+        return self.almacen.aviso(aviso)
 
 
 def codificar_cursor(cursor: tuple[str, int] | None) -> str | None:

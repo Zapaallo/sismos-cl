@@ -309,9 +309,10 @@ def test_puntos_desde_funcion_y_error_conserva_la_ultima_lista(almacen, reloj):
             raise OSError("origen de puntos caído")
         return [SANTIAGO]
     m = motor(almacen, [FuenteFalsa("usgs")], reloj, puntos=leer, recarga_puntos_s=60)
-    assert m.puntos() == [SANTIAGO]
+    assert m.puntos_vigentes() == [SANTIAGO]
     reloj.avanzar(seconds=61)
-    assert m.puntos() == [SANTIAGO]
+    assert m.puntos_vigentes() == [SANTIAGO]
+    assert m.puntos == (SANTIAGO,)
     assert "caído" in m.error_puntos
 
 

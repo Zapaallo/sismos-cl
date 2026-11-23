@@ -125,7 +125,7 @@ def crear_app(
             "estado": estado,
             "version": __version__,
             "motor_activo": motor.activo,
-            "puntos": len(getattr(motor, "_puntos", ())),   # sin releer el proveedor
+            "puntos": len(motor.puntos),   # sin releer el proveedor
             "puntos_error": motor.error_puntos is not None,
             "fuentes": fuentes_salud,
             "webhooks": webhooks.resumen() if webhooks.activa else None,
@@ -225,7 +225,8 @@ def crear_app(
             pos = decodificar_cursor(cursor) if cursor else None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        eventos, siguiente = registro.eventos(reloj() - timedelta(hours=horas), min_magnitud, limite, pos)
+        eventos, siguiente = almacen.listar_eventos(reloj() - timedelta(hours=horas), min_magnitud=min_magnitud,
+                                                    limite=limite, cursor=pos)
         return a_plano({"eventos": eventos, "siguiente": codificar_cursor(siguiente)})
 
     @app.get("/eventos/{evento_id}", dependencies=[Depends(lector)])
@@ -233,7 +234,7 @@ def crear_app(
         evento = almacen.evento(evento_id)
         if evento is None:
             raise HTTPException(404, "evento no encontrado")
-        evento["avisos"] = registro.avisos_de_evento(evento_id)
+        evento["avisos"] = almacen.avisos_de_evento(evento_id)
         return a_plano(evento)
 
     @app.get("/avisos", dependencies=[Depends(lector)])
@@ -247,10 +248,10 @@ def crear_app(
                    usuario: Any = Depends(escritor)) -> dict:  # noqa: B008 (closure: no sirve Annotated)
         por = (cuerpo.por if cuerpo and cuerpo.por else None) or str(usuario)
         if almacen.acusar_aviso(aviso_id, por, reloj()):
-            aviso = registro.aviso(aviso_id) or {}
+            aviso = almacen.aviso(aviso_id) or {}
             return {"id": aviso_id, "acusado": True, "acusado_por": aviso.get("acusado_por"),
                     "acusado_en": aviso.get("acusado_en")}
-        aviso = registro.aviso(aviso_id)
+        aviso = almacen.aviso(aviso_id)
         if aviso is None:
             raise HTTPException(404, "aviso no encontrado")
         raise HTTPException(409, {"mensaje": "el aviso ya estaba acusado", "acusado_por": aviso["acusado_por"],

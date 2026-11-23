@@ -47,7 +47,8 @@ coincide con uno ya guardado de la misma fuente reemplaza esa fila y hereda su
 evento.
 
 **Valores mostrados vs. decisión.** El evento muestra los valores de la
-fuente más prioritaria (CSN > USGS > otras). Las reglas evalúan todos los
+fuente más prioritaria (CSN > GFZ > USGS > EMSC > otras; un reporte con
+`autoridad="CSN"` va justo detrás del CSN). Las reglas evalúan todos los
 reportes del evento: basta que una fuente supere un umbral.
 
 **Avisos.** Tipos `nuevo`, `actualizacion` (con `motivo`), `aviso_omitido`
@@ -81,6 +82,14 @@ reaparece, vuelve a la correlación.
 cambia entre recargas) reevalúa los eventos vigentes de las últimas 6 h que ya
 tenían aviso y emite `actualizacion` (motivo `afectados`) solo si el conjunto
 de afectados crece.
+
+**Confirmación.** `correlacion.confirmacion(grupo)` da `preliminar`,
+`informado` o `confirmado`; se guarda en `eventos.confirmacion` y en cada
+aviso (con `magnitud_mostrada`). El motor marca `descartado` los eventos
+retractados y los preliminares de una sola fuente sin corroborar en
+`descartar_preliminar_min`, siempre que otra fuente sísmica haya seguido
+funcionando en ese plazo. La salud de las fuentes se lleva por el nombre
+configurado (`emsc_ws`), que puede diferir de `Reporte.fuente` (`emsc`).
 
 **Fuentes.** `motor.FUENTES_DISPONIBLES` registra las fuentes por nombre;
 `Config.fuentes` elige cuáles crea `fuentes_por_defecto` (CSN, USGS y PTWC

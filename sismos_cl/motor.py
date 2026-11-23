@@ -172,6 +172,7 @@ class Motor:
         self._ultima_purga: datetime | None = None
 
         self._candado = threading.Lock()
+        self._candado_puntos = threading.Lock()
         self._parar = threading.Event()
         self._hilo: threading.Thread | None = None
 
@@ -187,23 +188,34 @@ class Motor:
 
     # --- Puntos de interés -------------------------------------------------------
 
-    def puntos(self, ahora: datetime | None = None) -> list[PuntoInteres]:
+    @property
+    def puntos(self) -> tuple[PuntoInteres, ...]:
+        """Los puntos de interés en uso, sin releer el origen. Seguro de leer
+        desde cualquier hilo (devuelve una copia)."""
+        with self._candado_puntos:
+            return tuple(self._puntos)
+
+    def puntos_vigentes(self, ahora: datetime | None = None) -> list[PuntoInteres]:
         """Puntos vigentes. Si el origen es una función, se relee cada
         ``recarga_puntos_s``; si falla, se sigue con la última lista buena."""
         if not callable(self._origen_puntos):
-            return self._puntos
+            with self._candado_puntos:
+                return list(self._puntos)
         ahora = ahora or self.reloj()
         vencidos = (self._puntos_leidos_en is None or
                     (ahora - self._puntos_leidos_en).total_seconds() >= self.config.recarga_puntos_s)
         if vencidos:
             try:
-                self._puntos = list(self._origen_puntos())
+                leidos = list(self._origen_puntos())
+                with self._candado_puntos:
+                    self._puntos = leidos
                 self.error_puntos = None
             except Exception as e:
                 self.error_puntos = str(e) or type(e).__name__
                 logger.error("sismos: no se pudieron leer los puntos de interés: %s", self.error_puntos)
             self._puntos_leidos_en = ahora
-        return self._puntos
+        with self._candado_puntos:
+            return list(self._puntos)
 
     def actualizar_puntos(self, puntos: OrigenPuntos) -> list[dict]:
         """Reemplaza los puntos de interés y recalcula los afectados de los
@@ -211,10 +223,11 @@ class Motor:
         ``actualizacion`` solo donde crece el conjunto de afectados."""
         with self._candado:
             self._origen_puntos = puntos
-            self._puntos = list(puntos) if not callable(puntos) else []
+            with self._candado_puntos:
+                self._puntos = list(puntos) if not callable(puntos) else []
             self._puntos_leidos_en = None
             ahora = self.reloj()
-            nuevos = self.puntos(ahora)
+            nuevos = self.puntos_vigentes(ahora)
             with self.almacen.sesion() as s:
                 avisos = self._reevaluar_recientes(s, nuevos, ahora, set())
             self._firma_puntos = _firma(nuevos)
@@ -257,7 +270,7 @@ class Motor:
 
     def _paso(self) -> ResultadoPaso:
         ahora = self.reloj()
-        puntos = self.puntos(ahora)
+        puntos = self.puntos_vigentes(ahora)
         salida = ResultadoPaso()
         recibidos: list[tuple[str, Resultado]] = []
         nuevos_estados: dict[str, EstadoFuente] = {}
