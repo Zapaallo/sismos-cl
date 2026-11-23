@@ -36,6 +36,7 @@ class TipoAlerta(str, Enum):
     EVACUACION = "evacuacion"
     EMERGENCIA = "emergencia"
     INCENDIO = "incendio"
+    METEOROLOGICA = "meteorologica"
     OTRA = "otra"
 
 
