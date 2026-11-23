@@ -20,7 +20,9 @@ from datetime import timedelta
 from sismos_cl.fuentes.base import FuenteNoDisponible
 from sismos_cl.fuentes.conaf import FuenteCONAF
 from sismos_cl.fuentes.dmc import FuenteDmc
+from sismos_cl.fuentes.emsc import FuenteEMSC
 from sismos_cl.fuentes.firms import FuenteFIRMS
+from sismos_cl.fuentes.gfz import FuenteGFZ
 from sismos_cl.fuentes.ptwc import FuentePtwc
 from sismos_cl.fuentes.senapred import FuenteSenapred
 from sismos_cl.fuentes.shoa import FuenteShoa
@@ -33,6 +35,9 @@ FUENTES = {
     # Incendios. FIRMS usa SISMOS_FIRMS_MAP_KEY si existe; si no, los archivos sin clave.
     "conaf": FuenteCONAF,
     "firms": FuenteFIRMS,
+    # Sismos (reportes): EMSC FDSN y GFZ GEOFON, rectángulo de Chile.
+    "emsc": FuenteEMSC,
+    "gfz": FuenteGFZ,
 }
 
 
@@ -56,6 +61,11 @@ def main(nombres: list[str]) -> int:
             print(f"      id={a.identificador} areas={areas[:100]!r}")
             if "afecta_chile" in a.extra:
                 print(f"      producto={a.extra.get('producto')} afecta_chile={a.extra['afecta_chile']}")
+        if r.reportes:
+            print(f"  {len(r.reportes)} reporte(s) de sismo")
+        for s in sorted(r.reportes, key=lambda x: x.hora, reverse=True)[:10]:
+            print(f"  - {s.hora:%Y-%m-%d %H:%M:%S}Z M{s.magnitud} {s.tipo_magnitud or ''} "
+                  f"autoridad={s.autoridad} revisado={s.revisado} {s.lugar or ''}")
     return 1 if fallas == len(nombres or FUENTES) else 0
 
 

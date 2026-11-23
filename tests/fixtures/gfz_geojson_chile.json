@@ -1,0 +1,98 @@
+{
+ "type": "FeatureCollection",
+ "id": "",
+ "properties": {
+  "url": "http://geofon.gfz.de/eqinfo/list.php",
+  "title": "GEOFON Earthquake Information Service",
+  "num": 30,
+  "updated": "2026-11-23T00:07"
+ },
+ "features": [
+  {
+   "id": "gfz2026wvks",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -66.57,
+     -23.1,
+     207
+    ]
+   },
+   "properties": {
+    "evtype": "all",
+    "hasMT": "yes",
+    "mag": 5,
+    "magType": "Mw",
+    "place": "Jujuy Province, Argentina",
+    "status": "C:confirmed",
+    "time": "2026-11-21T19:03:04.070",
+    "url": "https://geofon.gfz.de/eqinfo/event.php?id=gfz2026wvks"
+   }
+  },
+  {
+   "id": "gfz2026wubu",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -68.69,
+     -22.27,
+     122
+    ]
+   },
+   "properties": {
+    "evtype": "all",
+    "hasMT": "yes",
+    "mag": 4.7,
+    "magType": "Mw",
+    "place": "Northern Chile",
+    "status": "M:manually revised",
+    "time": "2026-11-21T01:24:11.060",
+    "url": "https://geofon.gfz.de/eqinfo/event.php?id=gfz2026wubu"
+   }
+  },
+  {
+   "id": "gfz2026wtyg",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -72.3,
+     -31.78,
+     10
+    ]
+   },
+   "properties": {
+    "evtype": "all",
+    "mag": 4.4,
+    "magType": "ML",
+    "place": "Off Coast of Central Chile",
+    "status": "C:confirmed",
+    "time": "2026-11-20T23:37:33.870",
+    "url": "https://geofon.gfz.de/eqinfo/event.php?id=gfz2026wtyg"
+   }
+  },
+  {
+   "id": "gfz2026wxlf",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -76.58,
+     -10.91,
+     10
+    ]
+   },
+   "properties": {
+    "evtype": "all",
+    "mag": 5.2,
+    "magType": "mb",
+    "place": "Central Peru",
+    "status": "A:automatic. Disclaimer: Unless revised by a geophysicist, automatically determined earthquake locations (status A) may be erroneous!",
+    "time": "2026-11-22T21:35:23.160",
+    "url": "https://geofon.gfz.de/eqinfo/event.php?id=gfz2026wxlf"
+   }
+  }
+ ]
+}

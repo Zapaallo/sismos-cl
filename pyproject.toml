@@ -26,6 +26,8 @@ classifiers = [
 dependencies = ['tzdata; sys_platform == "win32"']
 
 [project.optional-dependencies]
+# Primer aviso por push (websocket de EMSC, ``EscuchaEMSC``): ``pip install "sismos-cl[tiempo-real]"``.
+tiempo-real = ["websockets>=12"]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.hatch.build.targets.wheel]
