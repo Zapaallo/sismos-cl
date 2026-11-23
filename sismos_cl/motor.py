@@ -101,10 +101,30 @@ def websockets_disponible() -> bool:
     return importlib.util.find_spec("websockets") is not None
 
 
+AVISO_CSN = (
+    "sismos: la fuente 'csn' está activa. Los datos del Centro Sismológico Nacional "
+    "(Universidad de Chile) son de uso libre solo con fines académicos y de divulgación; "
+    "cualquier otro uso requiere autorización expresa y por escrito del CSN "
+    "(ver docs/FUENTES_SISMOS.md §1.4). Cita siempre: \"Centro Sismológico Nacional, Universidad de Chile\"."
+)
+_aviso_csn_emitido = False
+
+
+def _avisar_csn() -> None:
+    """Recuerda una sola vez (por proceso) los términos de uso del CSN."""
+    global _aviso_csn_emitido
+    if not _aviso_csn_emitido:
+        _aviso_csn_emitido = True
+        logger.warning(AVISO_CSN)
+
+
 def nombres_por_defecto(config: Config) -> list[str]:
-    """``config.fuentes`` (por defecto CSN, EMSC, USGS y PTWC), más ``emsc_ws``
-    si ``emsc_ws_auto`` y la biblioteca ``websockets`` está instalada."""
+    """``config.fuentes`` (por defecto EMSC, USGS, GFZ y PTWC), más ``emsc_ws``
+    si ``emsc_ws_auto`` y la biblioteca ``websockets`` está instalada. La CSN
+    es opcional: activarla emite una advertencia (una vez) sobre sus términos."""
     nombres = list(dict.fromkeys(config.fuentes))
+    if "csn" in nombres:
+        _avisar_csn()
     if config.emsc_ws_auto and "emsc_ws" not in nombres and websockets_disponible():
         nombres.append("emsc_ws")
     return nombres

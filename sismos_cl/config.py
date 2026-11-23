@@ -31,8 +31,10 @@ class Config:
 
     # --- Fuentes --------------------------------------------------------------
     # Fuentes que crea ``fuentes_por_defecto`` (ver ``motor.FUENTES_DISPONIBLES``).
-    # Opcionales: "dmc", "senapred", "conaf", "firms", "shoa".
-    fuentes: tuple[str, ...] = ("csn", "emsc", "usgs", "ptwc")
+    # Opcionales: "csn" (uso no académico requiere autorización escrita del
+    # CSN, ver docs/FUENTES_SISMOS.md §1.4), "dmc", "senapred", "conaf",
+    # "firms", "shoa".
+    fuentes: tuple[str, ...] = ("emsc", "usgs", "gfz", "ptwc")
     # Agregar "emsc_ws" (websocket de EMSC) si la biblioteca websockets está instalada.
     emsc_ws_auto: bool = True
     # Intervalo por fuente (s). Las que no estén usan el ``intervalo_s`` de la fuente.

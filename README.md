@@ -57,19 +57,26 @@ motor.salud()                            # estado de cada fuente
 
 ### Fuentes
 
-Por defecto el motor usa **CSN**, **EMSC**, **USGS** y **PTWC**, más el
+Por defecto el motor usa **EMSC**, **USGS**, **GFZ** y **PTWC**, más el
 websocket de EMSC (`emsc_ws`) si está instalada la biblioteca `websockets`
 (`pip install "sismos-cl[tiempo-real]"`; se apaga con `emsc_ws_auto=False`).
-Las demás (`gfz`, `dmc`, `senapred`, `conaf`, `firms`, `shoa`) se activan por
-configuración (`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,emsc,usgs,ptwc,gfz`),
+Las demás (`csn`, `dmc`, `senapred`, `conaf`, `firms`, `shoa`) se activan por
+configuración (`Config(fuentes=(...))` o `SISMOS_FUENTES=csn,emsc,usgs,gfz,ptwc`),
 o pasando las instancias:
 
+> **CSN es opcional.** Sus datos son de uso libre solo con fines académicos y
+> de divulgación; cualquier otro uso requiere autorización escrita del CSN
+> (ver [docs/FUENTES_SISMOS.md](docs/FUENTES_SISMOS.md) §1.4). Al activar
+> `csn` por configuración el motor lo recuerda con una advertencia en el log.
+> Aun sin la fuente `csn`, las soluciones del CSN llegan vía EMSC
+> (`autoridad="CSN"`) y deben citarse al CSN.
+
 ```python
-from sismos_cl.fuentes.csn import FuenteCSN
+from sismos_cl.fuentes.gfz import FuenteGFZ
 from sismos_cl.fuentes.usgs import FuenteUSGS
 from sismos_cl.fuentes.ptwc import FuentePtwc
 
-motor = Motor(almacen, fuentes=[FuenteCSN(), FuenteUSGS(), FuentePtwc()], puntos=puntos)
+motor = Motor(almacen, fuentes=[FuenteUSGS(), FuenteGFZ(), FuentePtwc()], puntos=puntos)
 ```
 
 Cualquier clase que implemente `Fuente.consultar(desde) -> Resultado`
@@ -162,7 +169,7 @@ SISMOS_ANTIGUEDAD_MAX_MIN=60
 SISMOS_INTERVALOS_S=csn:60,usgs:60
 SISMOS_RETENCION_REPORTES_DIAS=90
 SISMOS_RETENCION_AVISOS_MESES=24
-SISMOS_FUENTES=csn,emsc,usgs,ptwc
+SISMOS_FUENTES=emsc,usgs,gfz,ptwc        # agrega csn solo con autorización del CSN
 SISMOS_EMSC_WS_AUTO=1
 SISMOS_DESCARTAR_PRELIMINAR_MIN=20
 SISMOS_MAX_EDAD_ACTUALIZACION_MIN=360

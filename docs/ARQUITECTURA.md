@@ -92,8 +92,9 @@ funcionando en ese plazo. La salud de las fuentes se lleva por el nombre
 configurado (`emsc_ws`), que puede diferir de `Reporte.fuente` (`emsc`).
 
 **Fuentes.** `motor.FUENTES_DISPONIBLES` registra las fuentes por nombre;
-`Config.fuentes` elige cuáles crea `fuentes_por_defecto` (CSN, USGS y PTWC
-por defecto). Las alertas oficiales pasan por el mismo ciclo: se guardan en
+`Config.fuentes` elige cuáles crea `fuentes_por_defecto` (EMSC, USGS, GFZ y
+PTWC por defecto, más `emsc_ws` si hay `websockets`). La CSN es opcional por
+sus términos de uso: activarla emite una advertencia una vez por proceso. Las alertas oficiales pasan por el mismo ciclo: se guardan en
 `alertas` con su ciclo CAP y llegan a `al_alertar`.
 
 **Backoff.** Tras `n` fallos seguidos, la fuente espera `intervalo × 2ⁿ`

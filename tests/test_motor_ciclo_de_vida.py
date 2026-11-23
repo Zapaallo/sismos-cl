@@ -155,11 +155,11 @@ def test_sin_ventana_declarada_nunca_se_retira(almacen, reloj):
 
 def test_fuentes_por_defecto_y_opcionales(monkeypatch):
     monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
-    assert [f.nombre for f in fuentes_por_defecto(Config())] == ["csn", "emsc", "usgs", "ptwc"]
+    assert [f.nombre for f in fuentes_por_defecto(Config())] == ["emsc", "usgs", "gfz", "ptwc"]
     assert crear_fuente("gfz").nombre == "gfz"
     monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: True)
-    assert nombres_por_defecto(Config()) == ["csn", "emsc", "usgs", "ptwc", "emsc_ws"]
-    assert nombres_por_defecto(Config(emsc_ws_auto=False)) == ["csn", "emsc", "usgs", "ptwc"]
+    assert nombres_por_defecto(Config()) == ["emsc", "usgs", "gfz", "ptwc", "emsc_ws"]
+    assert nombres_por_defecto(Config(emsc_ws_auto=False)) == ["emsc", "usgs", "gfz", "ptwc"]
     assert set(FUENTES_DISPONIBLES) >= {"emsc", "emsc_ws", "gfz"}
     monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
     opcionales = fuentes_por_defecto(Config(fuentes=("dmc", "senapred", "conaf", "firms", "shoa")))
@@ -277,3 +277,15 @@ def test_punto_nuevo_fuera_de_los_60_min_no_avisa_nuevo(almacen, reloj):
     m.paso()
     reloj.avanzar(minutes=70)
     assert m.actualizar_puntos([ANTOFAGASTA, PuntoInteres("lsr", "Los Vilos", -31.91, -71.51)]) == []
+
+
+def test_activar_csn_advierte_una_sola_vez(monkeypatch, caplog):
+    monkeypatch.setattr(motor_mod, "_aviso_csn_emitido", False)
+    monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
+    assert "csn" not in nombres_por_defecto(Config())
+    assert "autorización" not in caplog.text
+    con_csn = Config.desde_entorno({"SISMOS_FUENTES": "csn,usgs"})
+    assert nombres_por_defecto(con_csn) == ["csn", "usgs"]
+    nombres_por_defecto(con_csn)
+    assert caplog.text.count("autorización expresa y por escrito del CSN") == 1
+    assert "FUENTES_SISMOS.md §1.4" in caplog.text
