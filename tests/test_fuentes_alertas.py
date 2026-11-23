@@ -25,18 +25,32 @@ def fx(nombre: str) -> bytes:
 
 
 class ClienteFalso:
-    """Responde según un dict url -> bytes (o código HTTP). Registra pedidos."""
+    """Responde según un dict url -> valor. Registra pedidos.
 
-    def __init__(self, rutas: dict[str, bytes | int]):
+    El valor puede ser bytes (200 con ETag), un código HTTP, una excepción
+    (se lanza, como un corte de red) o una lista de esos (uno por pedido; el
+    último se repite). Si el pedido trae ``If-None-Match`` igual al ETag,
+    responde 304.
+    """
+
+    def __init__(self, rutas: dict):
         self.rutas = rutas
         self.pedidos: list[tuple[str, dict]] = []
 
     def get(self, url, cabeceras=None):
-        self.pedidos.append((url, dict(cabeceras or {})))
+        cabeceras = dict(cabeceras or {})
+        self.pedidos.append((url, cabeceras))
         valor = self.rutas.get(url, 404)
+        if isinstance(valor, list):
+            valor = valor.pop(0) if len(valor) > 1 else valor[0]
+        if isinstance(valor, BaseException):
+            raise valor
         if isinstance(valor, int):
             return Respuesta(valor, b"", {})
-        return Respuesta(200, valor, {"etag": '"v1"'})
+        etag = f'"{hash(valor) & 0xFFFF:x}"'
+        if cabeceras.get("If-None-Match") == etag:
+            return Respuesta(304, b"", {"etag": etag})
+        return Respuesta(200, valor, {"etag": etag})
 
 
 # --------------------------------------------------------------------------- cap.py
@@ -137,8 +151,8 @@ def _entrada(producto: str, n: int, evento: str = "26198000", fecha: str = "2026
     base = f"https://www.tsunami.gov/events/PHEB/{fecha}/{evento}/{n}/{producto}"
     return cap.EntradaFeed(
         id=f"urn:uuid:{evento}-{n}", titulo="LUGAR", enlace_cap=f"{base}/PHEBCAP.xml",
-        enlaces=(("CapXML document", "application/cap+xml", f"{base}/PHEBCAP.xml"),
-                 ("Bulletin", "application/xml", f"{base}/{producto}.txt")),
+        enlaces=(cap.Enlace("related", "CapXML document", "application/cap+xml", f"{base}/PHEBCAP.xml"),
+                 cap.Enlace("alternate", "Bulletin", "application/xml", f"{base}/{producto}.txt")),
         publicada=datetime(2026, 7, 17, 15, tzinfo=timezone.utc), categoria=None, resumen=None,
     )
 
@@ -198,17 +212,20 @@ def test_fuente_ptwc_filtra_caribe_y_usa_cache():
     f2 = ptwc.FuentePtwc(cliente=cliente, productos=None)
     f2.consultar()
     n = len(cliente.pedidos)
-    f2.consultar()
+    r = f2.consultar()
     nuevos = cliente.pedidos[n:]
     assert [u for u, _ in nuevos] == [ptwc.URL_FEED]
-    assert nuevos[0][1].get("If-None-Match") == '"v1"'
+    assert "If-None-Match" in nuevos[0][1]
+    assert r.sin_cambios is True and len(r.alertas) == 1   # 304: mismas alertas, sin novedades
 
 
 def test_fuente_ptwc_cap_caido_usa_atom():
     cliente = ClienteFalso({ptwc.URL_FEED: fx("ptwc_atom_weca42_info.xml")})   # CAP y boletín: 404
     (a,) = ptwc.FuentePtwc(cliente=cliente, productos=None).consultar().alertas
-    assert a.identificador.startswith("urn:uuid:")
+    # Mismo identificador que tendría el CAP, para no romper la cadena de references.
+    assert a.identificador == "PHEB-1-26325053"
     assert a.nivel == "information"
+    assert a.extra["sin_cap"] is True
 
 
 def test_fuente_ptwc_feed_caido():
@@ -283,8 +300,14 @@ def test_fuente_senapred_acepta_cap_propio():
       <guid>g1</guid><pubDate>{ahora}</pubDate></item></channel></rss>""".encode()
     cliente = ClienteFalso({"https://ejemplo.invalid/rss": rss,
                             "https://ejemplo.invalid/a.xml": fx("senapred_cap_sintetico_roja.xml")})
-    (a,) = senapred.FuenteSenapred(cliente=cliente, url_feed="https://ejemplo.invalid/rss").consultar().alertas
+    f = senapred.FuenteSenapred(cliente=cliente, url_feed="https://ejemplo.invalid/rss",
+                                ventana=timedelta(days=365 * 20))
+    (a,) = f.consultar().alertas
     assert a.nivel == "roja"
+    # Con la ventana por omisión (3 días) el CAP, enviado en febrero, se descarta
+    # aunque el feed lo publique con fecha de hoy.
+    f = senapred.FuenteSenapred(cliente=cliente, url_feed="https://ejemplo.invalid/rss")
+    assert f.consultar().alertas == []
 
 
 # --------------------------------------------------------------------------- DMC
@@ -296,7 +319,7 @@ def test_fuente_dmc():
     rutas[entradas[0].enlace_cap] = fx("dmc_cap_aviso.xml")
     f = dmc.FuenteDmc(cliente=ClienteFalso(rutas), ventana=timedelta(days=365 * 20))
     (a,) = f.consultar().alertas            # los otros dos CAP dan 404 y se omiten
-    assert a.fuente == "dmc" and a.nivel == "aviso" and a.tipo is TipoAlerta.OTRA
+    assert a.fuente == "dmc" and a.nivel == "aviso" and a.tipo is TipoAlerta.METEOROLOGICA
     assert a.areas[0].regiones == ("Magallanes",)
     assert a.extra["categoria"] == "meteorologica"
     assert a.emitida == datetime(2026, 11, 22, 18, 43, 6, tzinfo=timezone.utc)
@@ -306,4 +329,4 @@ def test_fuente_dmc():
 
 def test_shoa_no_disponible():
     with pytest.raises(FuenteNoDisponible, match="SHOA"):
-        shoa.FuenteShoa().consultar()
+        shoa.FuenteShoa(cliente=ClienteFalso({})).consultar()

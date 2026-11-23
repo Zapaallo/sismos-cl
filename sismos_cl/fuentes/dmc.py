@@ -34,9 +34,12 @@ def nivel_dmc(*textos: str | None) -> str | None:
 
 def convertir_cap(doc: DocumentoCap, entrada: EntradaFeed | None = None) -> Alerta:
     info = doc.info()
-    nivel = nivel_dmc(entrada.categoria if entrada else None) or nivel_dmc(entrada.titulo if entrada else None)
+    nivel = (nivel_dmc(entrada.categoria if entrada else None)
+             or nivel_dmc(entrada.titulo if entrada else None)
+             or nivel_dmc(info.titular if info else None)
+             or nivel_dmc(info.evento if info else None))
     areas = []
-    for a in info.areas if info else ():
+    for a in doc.areas():
         # areaDesc: "Magallanes: Cordillera Austral Sur"
         areas.append(area_a_modelo(a, regiones=regiones_en((a.descripcion or "").split(":")[0])))
     titulo = (entrada.titulo if entrada and entrada.titulo else None) or (info.titular if info else None)

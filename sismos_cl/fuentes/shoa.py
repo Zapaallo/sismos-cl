@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sismos_cl.fuentes.base import Fuente, FuenteNoDisponible, Resultado
+from sismos_cl.transporte import Cliente
 
 FUENTE = "shoa"
 ATRIBUCION = "Servicio Hidrográfico y Oceanográfico de la Armada de Chile (SHOA)"
@@ -41,6 +42,10 @@ MOTIVO = (
 class FuenteShoa(Fuente):
     nombre = FUENTE
     intervalo_s = 300.0
+
+    def __init__(self, cliente: Cliente | None = None, **_opciones):
+        # Misma firma que las demás fuentes, para instanciarlas de forma uniforme.
+        self.cliente = cliente
 
     def consultar(self, desde: datetime | None = None) -> Resultado:
         raise FuenteNoDisponible(MOTIVO)

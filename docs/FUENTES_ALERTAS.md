@@ -57,7 +57,14 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
   - `extra["afecta_chile"]` es una heurística: Chile, Rapa Nui o Juan Fernández aparecen en las zonas o el texto, o el epicentro cae en el Pacífico sudeste. Con `solo_chile=True` se filtra.
 - **Latencia:** PTWC emite el primer mensaje típicamente entre 5 y 15 minutos después del sismo. Se sugiere consultar cada 60 s. El feed acepta peticiones condicionales; los CAP ya leídos no se vuelven a pedir.
 - **Confiabilidad:** alta (servicio operacional 24/7 del gobierno de EE. UU.).
-- **Limitación:** como el feed solo trae el último boletín, si salen dos boletines entre una consulta y otra se pierde el intermedio. El siguiente lo referencia, y sus URL siguen un patrón predecible por si se quisiera recuperarlo. `desde` no permite ponerse al día.
+- **Limitación y mitigación:** el feed solo trae el último boletín de *cualquier* producto, así que un `WEPA40` puede quedar tapado por un boletín de Hawái o del Caribe antes de la siguiente consulta.
+  - Si llega el boletín *n* de un evento ya visto y faltan intermedios, se reconstruyen sus URL (`.../<evento>/<k>/<WMOID>/PHEBCAP.xml`) y se piden, hasta 3.
+  - No se rellenan los boletines de un evento que se ve por primera vez, ni se recupera el último de una serie si nunca llega uno posterior.
+  - `desde` no permite ponerse al día.
+- **Robustez:**
+  - Si el CAP no se puede leer, la alerta se arma desde el Atom con el mismo identificador que tendría el CAP (`PHEB-<n>-<evento>`) y las referencias 1..n-1, para no romper la cadena.
+  - Un boletín solo se memoriza cuando se leyeron el CAP y los recursos que necesita (JSON o texto). Si algo falló, se reintenta en la consulta siguiente.
+  - Con `solo_chile=True`, una vez que un evento afectó a Chile, sus actualizaciones y su mensaje final siempre pasan el filtro.
 - **Uso y atribución:** los productos del NWS son de dominio público (obra del gobierno de EE. UU.). Se atribuye como *"NOAA/NWS Pacific Tsunami Warning Center (tsunami.gov)"*. Los mensajes PTWC dicen expresamente que son **para las autoridades nacionales**, que determinan el nivel de alerta de cada país. Hay que mostrarlos así, nunca como alerta chilena.
 - **Otro feed:** `PAAQAtom.xml` (NTWC, Alaska) tiene el mismo formato, pero cubre Norteamérica. Se puede pasar en `feeds=` si interesa.
 
@@ -114,10 +121,10 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 - **URL:** `https://archivos.meteochile.gob.cl/portaldmc/rss/rss.php` (RSS 2.0). Cada ítem enlaza un CAP 1.2 en español (`meteochile_A642_2026_cap.xml`) con polígonos por zona. Está registrado en WMO Alert Hub como `cl-meteo-es`, `operating`.
 - **Contenido:** avisos, alertas y alarmas meteorológicas (viento, precipitación, altas temperaturas...), incluidas las actualizaciones (`msgType=Update`). El 22-nov-2026 había 13 ítems.
 - **Mapeo:**
-  - `tipo=OTRA`, con `extra["categoria"]="meteorologica"`.
+  - `tipo=METEOROLOGICA`, con `extra["categoria"]="meteorologica"`.
   - `nivel` sale de la categoría del RSS: `aviso` < `alerta` < `alarma`.
   - La región sale de `areaDesc` ("Magallanes: Cordillera Austral Sur").
-- **Por qué se incluye:** es el único feed CAP oficial chileno operativo, y los eventos meteorológicos severos suelen anteceder alertas de SENAPRED. Si se prefiere, se puede agregar `TipoAlerta.METEOROLOGICA` en `modelos.py`: el cambio es de una línea en `dmc.py`.
+- **Por qué se incluye:** es el único feed CAP oficial chileno operativo, y los eventos meteorológicos severos suelen anteceder alertas de SENAPRED.
 - **Latencia:** se publica al emitirse cada aviso (horas o días antes del fenómeno). Basta consultar cada 10 minutos.
 - **Uso:** el RSS declara `<copyright>public domain</copyright>`. Se atribuye como *"Dirección Meteorológica de Chile"*.
 
@@ -139,7 +146,14 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 
 ## Pruebas
 
-- `tests/test_fuentes_alertas.py`: 27 pruebas, sin red, con un cliente HTTP falso.
+- `tests/test_fuentes_alertas.py` y `tests/test_fuentes_alertas_bordes.py`: 50 pruebas, sin red, con un cliente HTTP falso que también simula respuestas 304, cortes de red y secuencias de respuestas.
+- Los casos borde cubren:
+  - XML con DTD tras relleno o en UTF-16, y XML demasiado grande.
+  - Fechas RFC 822 con `-0000`.
+  - CAP con varios `<info>`.
+  - CAP caídos y recuperados aunque el feed responda 304.
+  - Rebaja de nivel en SENAPRED y topónimos que no son regiones.
+- **Seguridad XML:** todo XML pasa primero por expat con manejadores que rechazan cualquier DOCTYPE o declaración de entidad, en cualquier posición y codificación. El límite es de 5 MB.
 - Muestras en `tests/fixtures/alertas/`:
   - Reales y públicas: PTWC (WECA42 info, WEPA42 de Chile 2026-05-25, WEPA40 de amenaza 1 y 3 de 2026-07-17, final sin `<info>` de 2024-01-01, JSON de zonas, boletín final), el RSS y un CAP del Alert Hub de SENAPRED (con los correos personales anonimizados), y el RSS y un CAP de la DMC.
   - Las firmas XML se quitaron y la DMC quedó con un solo polígono.

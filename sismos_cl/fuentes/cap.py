@@ -20,10 +20,13 @@ from __future__ import annotations
 
 import logging
 import re
+import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from datetime import datetime, timedelta, timezone, tzinfo
+from email.utils import parsedate_tz
+from xml.parsers import expat
 from zoneinfo import ZoneInfo
 
 from sismos_cl.fuentes.base import Fuente, FuenteNoDisponible, Resultado
@@ -33,6 +36,7 @@ from sismos_cl.transporte import CacheCondicional, Cliente, ClienteHttp
 logger = logging.getLogger(__name__)
 
 ZONA_CHILE = ZoneInfo("America/Santiago")
+MAX_BYTES_XML = 5 * 1024 * 1024
 
 ESTADOS_CAP = {
     "alert": EstadoAlerta.VIGENTE,
@@ -45,10 +49,31 @@ ESTADOS_CAP = {
 
 # --------------------------------------------------------------------------- fechas
 
-def a_utc(texto: str | None, zona_por_omision: ZoneInfo = ZONA_CHILE) -> datetime | None:
+def _rfc822(texto: str) -> datetime | None:
+    """RFC 822/2822. ``-0000``, ``UT``, ``UTC``, ``GMT`` y ``Z`` son UTC;
+    devuelve naive solo si la fecha no trae zona alguna."""
+    t = parsedate_tz(texto)
+    if t is None:
+        return None
+    try:
+        dt = datetime(*t[:6])
+    except (TypeError, ValueError):
+        return None
+    # parsedate_tz devuelve desfase 0 también cuando no hay zona o es una
+    # abreviatura desconocida ("CLT"): solo se cree en UTC si está escrito.
+    if t[9]:
+        return dt.replace(tzinfo=timezone(timedelta(seconds=t[9])))
+    if re.search(r"(?:^|\s)(?:-0000|\+0000|UTC?|GMT|Z)\s*$", texto, re.I):
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def a_utc(texto: str | None, zona_por_omision: tzinfo = ZONA_CHILE) -> datetime | None:
     """ISO 8601 (CAP, Atom) o RFC 822 (RSS) -> ``datetime`` UTC.
 
-    Devuelve ``None`` si el texto está vacío o no se entiende.
+    Si la fecha no trae zona se usa ``zona_por_omision`` (hora de Chile salvo
+    que la fuente indique otra). Devuelve ``None`` si el texto está vacío, no
+    se entiende o no trae hora (solo fecha).
     """
     if not texto:
         return None
@@ -59,11 +84,10 @@ def a_utc(texto: str | None, zona_por_omision: ZoneInfo = ZONA_CHILE) -> datetim
     iso = texto[:-1] + "+00:00" if texto.endswith(("Z", "z")) else texto
     try:
         dt = datetime.fromisoformat(iso)
-    except ValueError:
-        try:
-            dt = parsedate_to_datetime(texto)
-        except (TypeError, ValueError, IndexError):
+        if len(iso) <= 10:   # "2026-11-22": sin hora, no sirve como instante
             return None
+    except ValueError:
+        dt = _rfc822(texto)
     if dt is None:
         return None
     if dt.tzinfo is None:
@@ -73,10 +97,36 @@ def a_utc(texto: str | None, zona_por_omision: ZoneInfo = ZONA_CHILE) -> datetim
 
 # --------------------------------------------------------------------------- XML
 
+class _XmlProhibido(Exception):
+    pass
+
+
+def _prohibir(*_args) -> None:
+    raise _XmlProhibido
+
+
+def _sin_dtd(crudo: bytes) -> None:
+    """Pasada previa con expat: cualquier DOCTYPE o declaración de entidad,
+    en cualquier posición y codificación (UTF-16 incluido), aborta antes de
+    que se expanda nada (XXE, "billion laughs")."""
+    p = expat.ParserCreate()
+    p.StartDoctypeDeclHandler = _prohibir
+    p.EntityDeclHandler = _prohibir
+    p.UnparsedEntityDeclHandler = _prohibir
+    p.ExternalEntityRefHandler = _prohibir
+    try:
+        p.Parse(crudo, True)
+    except _XmlProhibido:
+        raise FuenteNoDisponible("XML con DOCTYPE/ENTITY: se rechaza por seguridad") from None
+    except expat.ExpatError as e:
+        raise FuenteNoDisponible(f"XML ilegible: {e}") from e
+
+
 def _parsear_xml(datos: bytes | str) -> ET.Element:
     crudo = datos.encode("utf-8") if isinstance(datos, str) else datos
-    if b"<!DOCTYPE" in crudo[:2048].upper() or b"<!ENTITY" in crudo[:4096].upper():
-        raise FuenteNoDisponible("XML con DOCTYPE/ENTITY: se rechaza por seguridad")
+    if len(crudo) > MAX_BYTES_XML:
+        raise FuenteNoDisponible(f"XML demasiado grande ({len(crudo)} bytes)")
+    _sin_dtd(crudo)
     try:
         return ET.fromstring(crudo)
     except ET.ParseError as e:
@@ -152,13 +202,32 @@ class DocumentoCap:
     incidentes: tuple[str, ...]
     infos: tuple[InfoCap, ...] = field(default=())
 
-    def info(self, idiomas: tuple[str, ...] = ("es", "en")) -> InfoCap | None:
-        """El bloque ``info`` en el idioma preferido (o el primero)."""
+    def infos_idioma(self, idiomas: tuple[str, ...] = ("es", "en")) -> tuple[InfoCap, ...]:
+        """Todos los bloques ``info`` del idioma preferido (CAP permite varios
+        en el mismo idioma, p. ej. uno por nivel o zona). Si ninguno coincide,
+        los del idioma del primer bloque."""
         for pref in idiomas:
-            for i in self.infos:
-                if i.idioma.lower().startswith(pref):
-                    return i
-        return self.infos[0] if self.infos else None
+            elegidos = tuple(i for i in self.infos if _idioma_es(i.idioma, pref))
+            if elegidos:
+                return elegidos
+        if not self.infos:
+            return ()
+        primero = self.infos[0].idioma.lower()
+        return tuple(i for i in self.infos if i.idioma.lower() == primero)
+
+    def info(self, idiomas: tuple[str, ...] = ("es", "en")) -> InfoCap | None:
+        """El primer bloque ``info`` del idioma preferido."""
+        elegidos = self.infos_idioma(idiomas)
+        return elegidos[0] if elegidos else None
+
+    def areas(self, idiomas: tuple[str, ...] = ("es", "en")) -> tuple[AreaCap, ...]:
+        """Las áreas de todos los bloques ``info`` del idioma preferido."""
+        return tuple(a for i in self.infos_idioma(idiomas) for a in i.areas)
+
+
+def _idioma_es(codigo: str, pref: str) -> bool:
+    c = codigo.lower().replace("_", "-")
+    return c == pref or c.startswith(pref + "-")
 
 
 def _par(texto: str) -> tuple[float, float]:
@@ -193,8 +262,18 @@ def _referencias(texto: str | None) -> tuple[str, ...]:
     ids = []
     for trozo in texto.split():
         partes = trozo.split(",")
-        ids.append(partes[1] if len(partes) >= 2 else partes[0])
-    return tuple(i for i in ids if i)
+        if len(partes) >= 3:
+            ids.append(partes[1])
+        else:   # emisores que no siguen la tríada: "ID-1, ID-2"
+            ids.extend(p for p in partes if p)
+    return tuple(i.strip() for i in ids if i.strip())
+
+
+def _incidentes(texto: str | None) -> tuple[str, ...]:
+    # CAP 1.2: separados por espacio; los que tienen espacios van entre comillas.
+    if not texto:
+        return ()
+    return tuple(a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', texto))
 
 
 def _leer_area(nodo: ET.Element) -> AreaCap:
@@ -206,7 +285,7 @@ def _leer_area(nodo: ET.Element) -> AreaCap:
     return AreaCap(_texto(nodo, "areaDesc"), poligonos, circulos, geo)
 
 
-def _leer_info(nodo: ET.Element) -> InfoCap:
+def _leer_info(nodo: ET.Element, zona: tzinfo) -> InfoCap:
     parametros: dict[str, str] = {}
     for p in _hijos(nodo, "parameter"):
         nombre = _texto(p, "valueName")
@@ -222,9 +301,9 @@ def _leer_info(nodo: ET.Element) -> InfoCap:
         urgencia=_texto(nodo, "urgency"),
         severidad=_texto(nodo, "severity"),
         certeza=_texto(nodo, "certainty"),
-        inicio=a_utc(_texto(nodo, "onset")),
-        efectiva=a_utc(_texto(nodo, "effective")),
-        expira=a_utc(_texto(nodo, "expires")),
+        inicio=a_utc(_texto(nodo, "onset"), zona),
+        efectiva=a_utc(_texto(nodo, "effective"), zona),
+        expira=a_utc(_texto(nodo, "expires"), zona),
         remitente_nombre=_texto(nodo, "senderName"),
         titular=_texto(nodo, "headline"),
         descripcion=_texto(nodo, "description"),
@@ -236,13 +315,14 @@ def _leer_info(nodo: ET.Element) -> InfoCap:
     )
 
 
-def leer_cap(datos: bytes | str) -> DocumentoCap:
-    """Lee un documento CAP. Lanza ``FuenteNoDisponible`` si no es CAP válido."""
+def leer_cap(datos: bytes | str, zona: tzinfo = ZONA_CHILE) -> DocumentoCap:
+    """Lee un documento CAP. Lanza ``FuenteNoDisponible`` si no es CAP válido.
+    ``zona`` se aplica solo a fechas sin zona (CAP las exige con zona)."""
     raiz = _parsear_xml(datos)
     if _local(raiz.tag) != "alert":
         raise FuenteNoDisponible(f"no es un documento CAP (raíz <{_local(raiz.tag)}>)")
     identificador = _texto(raiz, "identifier")
-    enviado = a_utc(_texto(raiz, "sent"))
+    enviado = a_utc(_texto(raiz, "sent"), zona)
     if not identificador or enviado is None:
         raise FuenteNoDisponible("CAP sin identifier o sent")
     return DocumentoCap(
@@ -255,8 +335,8 @@ def leer_cap(datos: bytes | str) -> DocumentoCap:
         fuente=_texto(raiz, "source"),
         nota=_texto(raiz, "note"),
         referencias=_referencias(_texto(raiz, "references")),
-        incidentes=tuple((_texto(raiz, "incidents") or "").split()),
-        infos=tuple(_leer_info(i) for i in _hijos(raiz, "info")),
+        incidentes=_incidentes(_texto(raiz, "incidents")),
+        infos=tuple(_leer_info(i, zona) for i in _hijos(raiz, "info")),
     )
 
 
@@ -288,7 +368,7 @@ def cap_a_alerta(
     if estado is None:
         estado = ESTADOS_CAP.get(doc.tipo_mensaje.lower(), EstadoAlerta.VIGENTE)
     if areas is None:
-        areas = tuple(area_a_modelo(a) for a in info.areas) if info else ()
+        areas = tuple(area_a_modelo(a) for a in doc.areas())
     if titulo is None:
         titulo = (info and (info.titular or info.evento)) or doc.identificador
     descripcion = None
@@ -332,21 +412,52 @@ def cap_a_alerta(
 # --------------------------------------------------------------------------- feeds
 
 @dataclass(frozen=True)
+class Enlace:
+    rel: str
+    titulo: str
+    tipo: str
+    href: str
+
+
+@dataclass(frozen=True)
 class EntradaFeed:
     id: str
     titulo: str
     enlace_cap: str | None      # enlace al documento CAP, si se identificó
-    enlaces: tuple[tuple[str, str, str], ...]   # (rel/title, tipo, href)
+    enlaces: tuple[Enlace, ...]
     publicada: datetime | None
     categoria: str | None
     resumen: str | None
+    punto: tuple[float, float] | None = None   # (lat, lng) de geo:lat/geo:long o georss:point
+
+    def enlace(self, rel_o_titulo: str) -> str | None:
+        clave = rel_o_titulo.lower()
+        for e in self.enlaces:
+            if e.href and clave in (e.rel.lower(), e.titulo.lower()):
+                return e.href
+        return None
 
 
-def _es_cap(href: str, tipo: str, titulo: str) -> bool:
-    href_l, tipo_l, tit_l = href.lower(), tipo.lower(), titulo.lower()
-    if tipo_l == "application/cap+xml" or "capxml" in tit_l.replace(" ", ""):
+def _es_cap(e: Enlace) -> bool:
+    tipo = e.tipo.split(";", 1)[0].strip().lower()
+    if tipo == "application/cap+xml" or "capxml" in e.titulo.lower().replace(" ", ""):
         return True
-    return "cap" in href_l.rsplit("/", 1)[-1] and href_l.endswith(".xml")
+    ruta = urllib.parse.urlsplit(e.href).path.lower()
+    return "cap" in ruta.rsplit("/", 1)[-1] and ruta.endswith(".xml")
+
+
+def _punto(nodo: ET.Element) -> tuple[float, float] | None:
+    try:
+        lat, lng = _texto(nodo, "lat"), _texto(nodo, "long")
+        if lat and lng:
+            return float(lat), float(lng)
+        p = _texto(nodo, "point")   # georss:point "lat lng"
+        if p:
+            a, b = p.split()[:2]
+            return float(a), float(b)
+    except ValueError:
+        pass
+    return None
 
 
 def _limpiar(texto: str | None) -> str | None:
@@ -357,8 +468,12 @@ def _limpiar(texto: str | None) -> str | None:
     return t or None
 
 
-def leer_feed(datos: bytes | str) -> list[EntradaFeed]:
-    """RSS 2.0 o Atom. Cada entrada indica el enlace a su CAP cuando lo hay."""
+def leer_feed(datos: bytes | str, zona: tzinfo = ZONA_CHILE) -> list[EntradaFeed]:
+    """RSS 2.0 o Atom. Cada entrada indica el enlace a su CAP cuando lo hay.
+
+    En RSS, si ningún enlace parece CAP se usa ``<link>`` igual: hay feeds CAP
+    (p. ej. el del WMO Alert Hub) cuyos archivos no llevan "cap" en el nombre;
+    si resulta no ser CAP, ``leer_cap`` lo rechaza y se registra."""
     raiz = _parsear_xml(datos)
     nombre = _local(raiz.tag)
     entradas: list[EntradaFeed] = []
@@ -368,26 +483,29 @@ def leer_feed(datos: bytes | str) -> list[EntradaFeed]:
             enlace = _texto(item, "link")
             enlaces = []
             if enlace:
-                enlaces.append(("link", "", enlace))
+                enlaces.append(Enlace("link", "", "", enlace))
             for enc in _hijos(item, "enclosure"):
-                enlaces.append(("enclosure", enc.get("type", ""), enc.get("url", "")))
-            cap = next((h for (_r, t, h) in enlaces if h and _es_cap(h, t, "")), enlace)
+                enlaces.append(Enlace("enclosure", "", enc.get("type", ""), (enc.get("url") or "").strip()))
+            cap = next((e.href for e in enlaces if e.href and _es_cap(e)), enlace)
             entradas.append(EntradaFeed(
                 id=_texto(item, "guid") or enlace or _texto(item, "title") or "",
                 titulo=_texto(item, "title") or "",
                 enlace_cap=cap,
                 enlaces=tuple(enlaces),
-                publicada=a_utc(_texto(item, "pubDate")),
+                publicada=a_utc(_texto(item, "pubDate"), zona),
                 categoria=_texto(item, "category"),
                 resumen=_limpiar(_texto(item, "description")),
+                punto=_punto(item),
             ))
     elif nombre == "feed":
         for e in _hijos(raiz, "entry"):
             enlaces = tuple(
-                (n.get("title") or n.get("rel") or "", n.get("type") or "", (n.get("href") or "").strip())
+                Enlace(n.get("rel") or "alternate", n.get("title") or "", n.get("type") or "",
+                       (n.get("href") or "").strip())
                 for n in _hijos(e, "link")
             )
-            cap = next((h for (r, t, h) in enlaces if h and _es_cap(h, t, r)), None)
+            cap = next((x.href for x in enlaces if x.href and _es_cap(x)), None)
+            cat = _hijo(e, "category")
             resumen_nodo = _hijo(e, "summary")
             if resumen_nodo is None:
                 resumen_nodo = _hijo(e, "content")
@@ -399,9 +517,10 @@ def leer_feed(datos: bytes | str) -> list[EntradaFeed]:
                 titulo=_texto(e, "title") or "",
                 enlace_cap=cap,
                 enlaces=enlaces,
-                publicada=a_utc(_texto(e, "updated") or _texto(e, "published")),
-                categoria=None,
+                publicada=a_utc(_texto(e, "updated") or _texto(e, "published"), zona),
+                categoria=(cat.get("label") or cat.get("term")) if cat is not None else None,
                 resumen=resumen,
+                punto=_punto(e),
             ))
     else:
         raise FuenteNoDisponible(f"no es RSS ni Atom (raíz <{nombre}>)")
@@ -420,6 +539,8 @@ class FuenteFeedCap(Fuente):
     nombre = "cap"
     intervalo_s = 120.0
     url_feed: str = ""
+    # Tras un CAP ilegible, no reintentar esa URL durante este tiempo.
+    reintento_s: float = 600.0
     # Si se indica, el ``sender`` o ``senderName`` del CAP debe contener alguno
     # (en minúsculas). Protege contra feeds con contenido ajeno o de prueba.
     remitentes: tuple[str, ...] = ()
@@ -440,6 +561,8 @@ class FuenteFeedCap(Fuente):
         self.max_cap = max_cap_por_consulta
         self._cache = CacheCondicional()
         self._caps: dict[str, Alerta | None] = {}
+        self._fallos: dict[str, float] = {}   # url -> monotonic del último CAP ilegible
+        self._limite = datetime.min.replace(tzinfo=timezone.utc)
 
     def convertir(self, doc: DocumentoCap, entrada: EntradaFeed) -> Alerta | None:
         raise NotImplementedError
@@ -457,18 +580,26 @@ class FuenteFeedCap(Fuente):
             return None
         if url in self._caps:
             return self._caps[url]
-        r = self.cliente.get(url)
+        try:
+            r = self.cliente.get(url)
+        except FuenteNoDisponible as e:
+            logger.warning("%s: sin conexión al CAP %s: %s", self.nombre, url, e)
+            return None   # no se memoriza: se reintenta en la próxima consulta
         if r.estado != 200:
             logger.warning("%s: CAP %s respondió %s", self.nombre, url, r.estado)
-            return None   # no se memoriza: se reintenta en la próxima consulta
+            return None
         try:
             doc = leer_cap(r.cuerpo)
         except FuenteNoDisponible as e:
+            # Puede ser una página de mantenimiento: se reintenta más tarde.
             logger.warning("%s: CAP ilegible %s: %s", self.nombre, url, e)
-            self._caps[url] = None
+            self._fallos[url] = time.monotonic()
             return None
+        self._fallos.pop(url, None)
         alerta = None
-        if doc.estado.lower() != "actual" and not self.incluir_pruebas:
+        if doc.enviado < self._limite:
+            logger.info("%s: se omite CAP %s antiguo (sent=%s)", self.nombre, doc.identificador, doc.enviado)
+        elif doc.estado.lower() != "actual" and not self.incluir_pruebas:
             logger.info("%s: se omite CAP %s con status=%s", self.nombre, doc.identificador, doc.estado)
         elif doc.tipo_mensaje.lower() == "ack":
             pass
@@ -484,7 +615,11 @@ class FuenteFeedCap(Fuente):
         ahora = datetime.now(timezone.utc)
         limite = ahora - self.ventana
         if desde is not None:
+            if desde.tzinfo is None:   # el contrato pide UTC; naive se toma como UTC
+                desde = desde.replace(tzinfo=timezone.utc)
+            # ``desde`` solo amplía la ventana (cubrir "al menos" desde ahí).
             limite = max(min(limite, desde), ahora - timedelta(days=30))
+        self._limite = limite
         r = self.cliente.get(self.url_feed, self._cache.cabeceras(self.url_feed))
         if r.estado == 304 and self._cache.tiene(self.url_feed):
             entradas, sin_cambios = self._cache.valor(self.url_feed), True
@@ -498,15 +633,25 @@ class FuenteFeedCap(Fuente):
         for e in entradas:
             if e.publicada is not None and e.publicada < limite:
                 continue
-            if e.enlace_cap not in self._caps:
+            nuevo = e.enlace_cap not in self._caps
+            if nuevo:
+                fallo = self._fallos.get(e.enlace_cap or "")
+                if fallo is not None and time.monotonic() - fallo < self.reintento_s:
+                    continue
                 if pedidos >= self.max_cap:
                     continue
                 pedidos += 1
             a = self._alerta_de(e)
             if a is not None:
                 alertas.append(a)
+                if nuevo:
+                    # p. ej. un CAP que falló antes y ahora se leyó, aunque el feed dé 304
+                    sin_cambios = False
         vigentes = {e.enlace_cap for e in entradas if e.enlace_cap}
         for url in list(self._caps):
             if url not in vigentes:
                 del self._caps[url]
+        for url in list(self._fallos):
+            if url not in vigentes:
+                del self._fallos[url]
         return Resultado(alertas=alertas, sin_cambios=sin_cambios)

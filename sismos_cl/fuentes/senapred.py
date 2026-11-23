@@ -36,7 +36,15 @@ from sismos_cl.fuentes.cap import (
     cap_a_alerta,
 )
 from sismos_cl.modelos import Alerta, Area, EstadoAlerta, TipoAlerta
-from sismos_cl.texto import plano as _plano
+from sismos_cl.texto import plano
+
+# Apóstrofos que aparecen en "O'Higgins": ´ (U+00B4) se descompone con NFKD en
+# espacio + tilde combinante, así que se reemplaza antes de normalizar.
+_APOSTROFOS = str.maketrans({"´": "'", "‘": "'", "ʼ": "'", "`": "'", "’": "'"})
+
+
+def _plano(texto: str | None) -> str:
+    return plano(texto.translate(_APOSTROFOS) if texto else texto)
 
 FUENTE = "senapred"
 ATRIBUCION = "SENAPRED - Servicio Nacional de Prevención y Respuesta ante Desastres"
@@ -63,25 +71,40 @@ REGIONES: dict[str, tuple[str, ...]] = {
     "Magallanes": ("magallanes",),
 }
 
-_NIVELES = (
-    ("temprana_preventiva", re.compile(r"alerta\s+temprana\s+preventiva")),
-    ("roja", re.compile(r"alerta\s+roja")),
-    ("amarilla", re.compile(r"alerta\s+amarilla")),
-    ("verde", re.compile(r"alerta\s+verde")),   # nivel volcánico de SERNAGEOMIN, a veces citado
+# "verde" es nivel volcánico de SERNAGEOMIN, a veces citado.
+_RE_NIVEL = re.compile(r"alerta\s+(temprana\s+preventiva|roja|amarilla|verde)")
+# Verbo que establece un nivel nuevo: "se declara Alerta Amarilla", "pasa a Alerta Roja".
+_RE_DECLARA = re.compile(
+    r"(?:declar|establec|mantien|manten|modific|cambi|pasa|eleva|rebaj|actualiz)\w*\s+"
+    r"(?:\w+\s+){0,3}?alerta\s+(temprana\s+preventiva|roja|amarilla|verde)"
+)
+# Topónimos que contienen el nombre de una región sin serlo.
+_FALSOS_REGION = re.compile(
+    r"san\s+pedro\s+de\s+atacama|salar\s+de\s+atacama|desierto\s+de\s+atacama|"
+    r"(?:villa|lago|parque|campo\s+de\s+hielo|avenida|calle)\s+o'?\s?higgins|"
+    r"(?:rio|lago|puerto)\s+aysen|estrecho\s+de\s+magallanes|"
+    r"(?:rio|valle|lago)\s+(?:del?\s+)?maule|rio\s+biobio|rio\s+nuble"
 )
 _RE_COMUNAS = re.compile(
-    r"comunas?\s+de\s+(.+?)(?:[.;:]|\s+(?:por|ante|debido|en\s+la\s+region|region|provincia)\b|$)",
+    r"comunas?\s+de\s+(.+?)(?:[.;:]|,\s*(?:regi[oó]n|provincia)\b|"
+    r"\s+(?:por|ante|debido|en\s+la\s+regi[oó]n|regi[oó]n|provincia)\b|$)",
     re.I,
 )
 
 
+def _nivel_norm(texto: str) -> str:
+    return "temprana_preventiva" if texto.startswith("temprana") else texto
+
+
 def nivel_senapred(*textos: str | None) -> str | None:
-    """``roja``, ``amarilla``, ``temprana_preventiva`` (o ``verde``)."""
+    """``roja``, ``amarilla``, ``temprana_preventiva`` (o ``verde``).
+
+    Si el texto declara un nivel nuevo ("Se cancela Alerta Roja y se declara
+    Alerta Amarilla") gana el declarado; si no, el primero mencionado.
+    """
     t = _plano(" ".join(x for x in textos if x))
-    for nombre, patron in _NIVELES:
-        if patron.search(t):
-            return nombre
-    return None
+    m = _RE_DECLARA.search(t) or _RE_NIVEL.search(t)
+    return _nivel_norm(" ".join(m.group(1).split())) if m else None
 
 
 def tipo_senapred(*textos: str | None) -> TipoAlerta:
@@ -93,13 +116,20 @@ def tipo_senapred(*textos: str | None) -> TipoAlerta:
     return TipoAlerta.EMERGENCIA
 
 
+_RE_CANCELA = re.compile(r"\bcancela(cion|da|do|r)?\b|\bdeja\s+sin\s+efecto\b")
+
+
 def es_cancelacion(*textos: str | None) -> bool:
+    """El texto cancela sin declarar a la vez otro nivel (una rebaja de Roja
+    a Amarilla es una actualización, no una cancelación)."""
     t = _plano(" ".join(x for x in textos if x))
-    return bool(re.search(r"\bcancela(cion|da|do|r)?\b|\bse\s+cancela\b|\bdeja\s+sin\s+efecto\b", t))
+    if not _RE_CANCELA.search(t):
+        return False
+    return not _RE_DECLARA.search(t)
 
 
 def regiones_en(texto: str | None) -> tuple[str, ...]:
-    t = _plano(texto)
+    t = _FALSOS_REGION.sub(" ", _plano(texto))
     encontradas = []
     for nombre, variantes in REGIONES.items():
         for v in variantes:
@@ -121,7 +151,7 @@ def comunas_en(texto: str | None) -> tuple[str, ...]:
         return ()
     comunas: list[str] = []
     for m in _RE_COMUNAS.finditer(texto):
-        for c in re.split(r",|\s+y\s+|\s+e\s+", m.group(1)):
+        for c in re.split(r",|\s+y\s+|\s+e\s+", m.group(1), flags=re.I):
             c = c.strip(" .")
             if c and len(c) <= 40 and c not in comunas:
                 comunas.append(c)
@@ -140,12 +170,16 @@ def convertir_cap(doc: DocumentoCap, entrada: EntradaFeed | None = None) -> Aler
         textos += [info.evento, info.titular, info.descripcion]
     nivel = nivel_senapred(*textos)
     tipo = tipo_senapred(*textos)
+    titular = info.titular if info else None
     estado = None
-    if doc.tipo_mensaje.lower() != "cancel" and es_cancelacion(info.titular if info else None,
-                                                               info.evento if info else None):
+    if doc.tipo_mensaje.lower() != "cancel" and es_cancelacion(titular, info.evento if info else None):
         estado = EstadoAlerta.CANCELADA
+    elif doc.tipo_mensaje.lower() == "alert" and _RE_CANCELA.search(_plano(titular)) \
+            and _RE_DECLARA.search(_plano(titular)):
+        # "Se cancela Alerta Roja y se declara Alerta Amarilla" llegando como Alert.
+        estado = EstadoAlerta.ACTUALIZACION
     areas = []
-    for a in info.areas if info else ():
+    for a in doc.areas():
         regiones = _geocodigos(a, ("region",)) or regiones_en(a.descripcion)
         comunas = _geocodigos(a, ("comuna",)) or comunas_en(a.descripcion)
         areas.append(area_a_modelo(a, regiones=regiones, comunas=comunas))
