@@ -258,6 +258,10 @@ def _alerta_dict(fila: sqlite3.Row) -> dict:
     return d
 
 
+
+
+alerta_a_dict = _alerta_dict
+"""Alias público de la conversión de una fila de ``alertas`` a dict."""
 # Campos que, si cambian, obligan a reagrupar y reevaluar.
 _CAMPOS_RELEVANTES = ("hora", "lat", "lng", "magnitud", "profundidad_km", "tsunami", "eliminado",
                       "revisado", "autoridad")
