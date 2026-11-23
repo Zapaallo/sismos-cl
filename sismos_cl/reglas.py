@@ -112,6 +112,8 @@ class EstadoAviso:
     nivel: str
     magnitud: float
     afectados: frozenset[str]
+    magnitud_mostrada: float | None = None   # la del reporte principal en el último aviso
+    confirmacion: str | None = None          # estado de confirmación en el último aviso
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,20 @@ def evaluar(
         omitido=ahora - hora > timedelta(minutes=cfg.antiguedad_max_min),
         edad_min=(ahora - hora).total_seconds() / 60,
     )
+
+
+def umbrales(cfg: ConfigReglas, puntos: Sequence[PuntoInteres] = ()) -> set[float]:
+    """Magnitudes en que cambia alguna regla o nivel."""
+    valores = {cfg.cercano_magnitud_min, cfg.regional_magnitud_min}
+    valores |= {u for u, _ in cfg.niveles if u != float("-inf")}
+    valores |= {p.magnitud_min for p in puntos if p.magnitud_min is not None}
+    return valores
+
+
+def cruza_umbral(m1: float, m2: float, valores: Iterable[float]) -> bool:
+    """Entre ``m1`` y ``m2`` hay algún umbral (en cualquier sentido)."""
+    bajo, alto = min(m1, m2), max(m1, m2)
+    return any(bajo < u <= alto for u in valores)
 
 
 def motivo_actualizacion(anterior: EstadoAviso, nueva: Decision, cfg: ConfigReglas) -> str | None:

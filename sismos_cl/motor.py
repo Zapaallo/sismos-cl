@@ -30,6 +30,7 @@ a mano; el reloj es inyectable para las pruebas.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import inspect
 import logging
 import threading
@@ -48,7 +49,7 @@ from sismos_cl.almacen import (
     Sesion,
 )
 from sismos_cl.config import Config
-from sismos_cl.correlacion import Clave, clave
+from sismos_cl.correlacion import CONFIRMADO, PRELIMINAR, Clave, clave
 from sismos_cl.fuentes.base import Fuente, Resultado
 from sismos_cl.geo import Region
 from sismos_cl.modelos import Reporte
@@ -68,6 +69,9 @@ def _ahora() -> datetime:
 FUENTES_DISPONIBLES: dict[str, tuple[str, str]] = {
     "csn": ("sismos_cl.fuentes.csn", "FuenteCSN"),
     "usgs": ("sismos_cl.fuentes.usgs", "FuenteUSGS"),
+    "emsc": ("sismos_cl.fuentes.emsc", "FuenteEMSC"),
+    "emsc_ws": ("sismos_cl.fuentes.emsc", "EscuchaEMSC"),
+    "gfz": ("sismos_cl.fuentes.gfz", "FuenteGFZ"),
     "ptwc": ("sismos_cl.fuentes.ptwc", "FuentePtwc"),
     "dmc": ("sismos_cl.fuentes.dmc", "FuenteDmc"),
     "senapred": ("sismos_cl.fuentes.senapred", "FuenteSenapred"),
@@ -93,13 +97,25 @@ def crear_fuente(nombre: str, cliente=None) -> Fuente:
     return cls()
 
 
+def websockets_disponible() -> bool:
+    return importlib.util.find_spec("websockets") is not None
+
+
+def nombres_por_defecto(config: Config) -> list[str]:
+    """``config.fuentes`` (por defecto CSN, EMSC, USGS y PTWC), más ``emsc_ws``
+    si ``emsc_ws_auto`` y la biblioteca ``websockets`` está instalada."""
+    nombres = list(dict.fromkeys(config.fuentes))
+    if config.emsc_ws_auto and "emsc_ws" not in nombres and websockets_disponible():
+        nombres.append("emsc_ws")
+    return nombres
+
+
 def fuentes_por_defecto(config: Config) -> list[Fuente]:
-    """Las fuentes de ``config.fuentes`` (por defecto CSN, USGS y PTWC), con un
-    cliente HTTP compartido."""
+    """Crea las fuentes de ``nombres_por_defecto`` con un cliente HTTP compartido."""
     from sismos_cl.transporte import USER_AGENT, ClienteHttp
 
     cliente = ClienteHttp(timeout_s=config.timeout_http_s, user_agent=config.user_agent or USER_AGENT)
-    return [crear_fuente(nombre, cliente) for nombre in config.fuentes]
+    return [crear_fuente(nombre, cliente) for nombre in nombres_por_defecto(config)]
 
 
 def _firma(puntos: Sequence[PuntoInteres]) -> tuple:
@@ -148,6 +164,11 @@ class Motor:
         self._puntos_leidos_en: datetime | None = None
         self.error_puntos: str | None = None
         self._firma_puntos: tuple | None = None
+        # Reporte.fuente -> nombres de las fuentes configuradas que lo producen
+        # (p. ej. "emsc" lo producen "emsc" y "emsc_ws").
+        self._origen: dict[str, set[str]] = {}
+        # Fuentes que alguna vez entregaron reportes de sismos.
+        self._sismicas: set[str] = set()
         self._ultima_purga: datetime | None = None
 
         self._candado = threading.Lock()
@@ -272,7 +293,10 @@ class Motor:
             eventos_extra: set[int] = set()
             for fuente, res in recibidos:
                 presentes: set[str] = set()
+                if res.reportes:
+                    self._sismicas.add(fuente.nombre)
                 for r in res.reportes:
+                    self._origen.setdefault(r.fuente, set()).add(fuente.nombre)
                     presentes.add(r.id_fuente)
                     presentes.update(r.ids_alternos)
                     if r.magnitud < self.config.magnitud_minima and not r.eliminado:
@@ -298,6 +322,7 @@ class Motor:
             tocados, retractados = self._reagrupar(s, list(dict.fromkeys(semillas)), eventos_extra, ahora)
             salida.avisos = self._evaluar(s, tocados, puntos, estados, ahora)
             salida.avisos += self._cancelar(s, retractados, ahora)
+            salida.avisos += self._descartar(s, estados, ahora)
             firma = _firma(puntos)
             if self._firma_puntos is not None and firma != self._firma_puntos:
                 salida.avisos += self._reevaluar_recientes(s, puntos, ahora, set(tocados))
@@ -377,6 +402,31 @@ class Motor:
             logger.warning("sismos: evento %s retirado por sus fuentes; se cancelan los avisos %s", ev, referencias)
         return avisos
 
+    def _nombres_de(self, fuente_reporte: str) -> set[str]:
+        return self._origen.get(fuente_reporte) or {fuente_reporte}
+
+    def _descartar(self, s: Sesion, estados: dict[str, EstadoFuente], ahora: datetime) -> list[dict]:
+        """Preliminares de una sola fuente que ninguna otra fuente sísmica
+        corroboró en ``descartar_preliminar_min``: pasan a ``descartado`` y, si
+        se habían avisado, se cancelan (motivo ``no_confirmado``). Solo cuenta
+        si alguna otra fuente sísmica siguió funcionando durante el plazo."""
+        if self.config.descartar_preliminar_min is None:
+            return []
+        plazo = timedelta(minutes=self.config.descartar_preliminar_min)
+        avisos = []
+        for ev, creado, fuente_ev in s.preliminares_sin_corroborar(ahora - plazo, ahora - self._ventana_reciente()):
+            propias = self._nombres_de(fuente_ev)
+            otras_activas = [n for n in self._sismicas - propias
+                             if n in estados and estados[n].ultimo_ok and estados[n].ultimo_ok >= creado + plazo]
+            if not otras_activas:
+                continue
+            s.descartar_evento(ev, ahora)
+            referencias = s.avisos_vigentes(ev)
+            if referencias:
+                avisos.append(s.insertar_cancelacion(ev, referencias, "no_confirmado", ahora))
+                logger.warning("sismos: evento %s no confirmado por otras fuentes; se cancelan %s", ev, referencias)
+        return avisos
+
     def _reevaluar_recientes(self, s: Sesion, puntos: Sequence[PuntoInteres], ahora: datetime,
                              excluir: set[int]) -> list[dict]:
         """Tras cambiar los puntos: re-avisa eventos recientes ya avisados cuyo
@@ -408,10 +458,17 @@ class Motor:
         prioridad = self.parametros.prioridad
         for ev, grupo in sorted(tocados.items()):
             decision = reglas.evaluar(grupo, puntos, self.reglas, ahora)
-            if decision is None:
-                continue
             principal = correlacion.principal(grupo, prioridad)
             anterior = s.ultimo_estado_avisado(ev)
+            if self._cambio_por_confirmacion(anterior, grupo, principal, puntos, ahora):
+                if decision is None:
+                    nivel = reglas.nivel_de(principal.magnitud, self.reglas.niveles)
+                    decision = reglas.Decision(reglas=(), nivel=nivel, magnitud=principal.magnitud, afectados=())
+                avisos.append(s.insertar_aviso(ev, TIPO_ACTUALIZACION, decision, principal, grupo, ahora,
+                                               "confirmacion"))
+                continue
+            if decision is None:
+                continue
             if decision.omitido and anterior is not None:
                 # Ya avisado: las actualizaciones siguen hasta max_edad_actualizacion_min.
                 if decision.edad_min > self.reglas.max_edad_actualizacion_min:
@@ -424,8 +481,10 @@ class Motor:
             if decision.omitido:
                 # Solo si alguna fuente ya estaba en marcha cuando ocurrió: lo
                 # anterior a la primera consulta no es un aviso perdido.
-                vigilado = any(estados.get(r.fuente) and estados[r.fuente].primer_ok
-                               and r.hora >= estados[r.fuente].primer_ok for r in grupo)
+                # La salud se lleva por nombre de fuente configurada, que puede no
+                # coincidir con Reporte.fuente (emsc_ws produce fuente="emsc").
+                vigilado = any(estados.get(n) and estados[n].primer_ok and r.hora >= estados[n].primer_ok
+                               for r in grupo for n in self._nombres_de(r.fuente))
                 if vigilado and not s.tiene_aviso(ev):
                     avisos.append(s.insertar_aviso(ev, TIPO_OMITIDO, decision, principal, grupo, ahora))
                     logger.warning("sismos: aviso omitido (evento %s, M%.1f, %s)", ev, decision.magnitud,
@@ -442,6 +501,21 @@ class Motor:
             logger.warning("SISMO M%.1f %s (%s, %s, %d puntos)", decision.magnitud, principal.lugar or "",
                            aviso["tipo"], ",".join(decision.reglas), len(decision.afectados))
         return avisos
+
+    def _cambio_por_confirmacion(self, anterior, grupo: list[Reporte], principal: Reporte,
+                                 puntos: Sequence[PuntoInteres], ahora: datetime) -> bool:
+        """Lo avisado era preliminar, ahora está confirmado y la magnitud mostrada
+        cambió ≥ ``delta_magnitud_confirmacion`` cruzando un umbral."""
+        if anterior is None or anterior.confirmacion != PRELIMINAR or anterior.magnitud_mostrada is None:
+            return False
+        if correlacion.confirmacion(grupo) != CONFIRMADO:
+            return False
+        edad_min = (ahora - min(r.hora for r in grupo)).total_seconds() / 60
+        if edad_min > self.reglas.max_edad_actualizacion_min:
+            return False
+        delta = abs(principal.magnitud - anterior.magnitud_mostrada)
+        return delta >= self.config.delta_magnitud_confirmacion - 1e-9 and reglas.cruza_umbral(
+            anterior.magnitud_mostrada, principal.magnitud, reglas.umbrales(self.reglas, puntos))
 
     def _notificar(self, resultado: ResultadoPaso) -> None:
         for lista, datos in ((self.al_avisar, resultado.avisos), (self.al_alertar, resultado.alertas)):
@@ -492,6 +566,14 @@ class Motor:
     def detener(self, timeout_s: float = 30.0) -> bool:
         """Pide detenerse y espera el paso en curso. ``True`` si el hilo terminó."""
         self._parar.set()
+        for f in self.fuentes:
+            # Fuentes con hilo propio (p. ej. EscuchaEMSC).
+            detener = getattr(f, "detener", None)
+            if callable(detener):
+                try:
+                    detener()
+                except Exception:
+                    logger.exception("sismos: no se pudo detener la fuente %s", f.nombre)
         if self._hilo:
             self._hilo.join(timeout=timeout_s)
             return not self._hilo.is_alive()

@@ -32,7 +32,9 @@ class Config:
     # --- Fuentes --------------------------------------------------------------
     # Fuentes que crea ``fuentes_por_defecto`` (ver ``motor.FUENTES_DISPONIBLES``).
     # Opcionales: "dmc", "senapred", "conaf", "firms", "shoa".
-    fuentes: tuple[str, ...] = ("csn", "usgs", "ptwc")
+    fuentes: tuple[str, ...] = ("csn", "emsc", "usgs", "ptwc")
+    # Agregar "emsc_ws" (websocket de EMSC) si la biblioteca websockets está instalada.
+    emsc_ws_auto: bool = True
     # Intervalo por fuente (s). Las que no estén usan el ``intervalo_s`` de la fuente.
     intervalos_s: Mapping[str, float] = field(default_factory=dict, hash=False)
     backoff_max_s: float = 900
@@ -65,6 +67,12 @@ class Config:
     delta_magnitud_actualizacion: float = 0.5
     # Consultas exitosas seguidas sin un reporte para darlo por retirado.
     ausencias_para_retirar: int = 3
+    # Un evento preliminar que ninguna otra fuente sísmica (funcionando)
+    # corrobora en este plazo pasa a "descartado". None = nunca.
+    descartar_preliminar_min: float | None = 20
+    # Al pasar de preliminar a confirmado, re-avisar si la magnitud mostrada
+    # cambia al menos esto y cruza un umbral de regla o nivel.
+    delta_magnitud_confirmacion: float = 0.3
     estimar_intensidad: bool = True
 
     # --- Motor ----------------------------------------------------------------

@@ -6,9 +6,10 @@ from datetime import timedelta
 import pytest
 from apoyo import AHORA, ANTOFAGASTA, SANTIAGO, VALPARAISO, FuenteFalsa, reporte
 
+from sismos_cl import motor as motor_mod
 from sismos_cl.config import Config
 from sismos_cl.modelos import Alerta, EstadoAlerta, TipoAlerta
-from sismos_cl.motor import FUENTES_DISPONIBLES, Motor, crear_fuente, fuentes_por_defecto
+from sismos_cl.motor import FUENTES_DISPONIBLES, Motor, crear_fuente, fuentes_por_defecto, nombres_por_defecto
 from sismos_cl.reglas import PuntoInteres
 
 PUNTOS = [SANTIAGO, VALPARAISO]
@@ -152,8 +153,15 @@ def test_sin_ventana_declarada_nunca_se_retira(almacen, reloj):
 
 # --- 3. Fuentes por defecto y alertas -------------------------------------------------------
 
-def test_fuentes_por_defecto_y_opcionales():
-    assert [f.nombre for f in fuentes_por_defecto(Config())] == ["csn", "usgs", "ptwc"]
+def test_fuentes_por_defecto_y_opcionales(monkeypatch):
+    monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
+    assert [f.nombre for f in fuentes_por_defecto(Config())] == ["csn", "emsc", "usgs", "ptwc"]
+    assert crear_fuente("gfz").nombre == "gfz"
+    monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: True)
+    assert nombres_por_defecto(Config()) == ["csn", "emsc", "usgs", "ptwc", "emsc_ws"]
+    assert nombres_por_defecto(Config(emsc_ws_auto=False)) == ["csn", "emsc", "usgs", "ptwc"]
+    assert set(FUENTES_DISPONIBLES) >= {"emsc", "emsc_ws", "gfz"}
+    monkeypatch.setattr(motor_mod, "websockets_disponible", lambda: False)
     opcionales = fuentes_por_defecto(Config(fuentes=("dmc", "senapred", "conaf", "firms", "shoa")))
     assert [f.nombre for f in opcionales] == ["dmc", "senapred", "conaf", "firms", "shoa"]
     assert set(FUENTES_DISPONIBLES) >= {"csn", "usgs", "ptwc", "dmc", "senapred", "conaf", "firms"}
