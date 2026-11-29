@@ -4,8 +4,12 @@
 un satélite en órbita polar (VIIRS: 375 m; MODIS: 1 km). Puede ser un
 incendio forestal, una quema agrícola, una fuente industrial (fundición,
 antorcha) o un falso positivo (reflejo, borde de nube). Cada alerta lleva
-``nivel="preliminar"`` y ``extra["confirmado"] = False``; el estado oficial
-de un incendio lo da CONAF (``sismos_cl.fuentes.conaf``).
+``nivel="preliminar"``, ``extra["confirmado"] = False`` y
+``extra["estado_foco"] = "preliminar"``; el estado oficial de un incendio lo
+da CONAF (``sismos_cl.fuentes.conaf``). Los focos nunca notifican por sí
+solos: cuando un incendio oficial cercano los confirma, el motor los enlaza
+(``sismos_cl.focos``) y el foco pasa a ``estado_foco="confirmado"`` con
+``extra["confirmado_por"]``.
 
 Latencia medida (22-nov-2026): los archivos se actualizan con cada pasada y
 quedan publicados unas 3 h después de la adquisición (en Chile no hay datos
@@ -263,6 +267,7 @@ def grupo_a_alerta(grupo: Sequence[Foco], ventana: timedelta, referencias: Itera
         url=f"{URL_MAPA}#d:24hrs;@{lng_c:.3f},{lat_c:.3f},12z",
         extra={
             "confirmado": False,
+            "estado_foco": "preliminar",
             "nota": "foco satelital (no confirmado)",
             "n_focos": n,
             "n_pasadas": len(pasadas),

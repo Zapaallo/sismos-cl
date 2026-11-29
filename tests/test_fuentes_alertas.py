@@ -283,13 +283,14 @@ def test_fuente_senapred_ignora_contenido_de_ejemplo_del_alert_hub():
     rss = fx("senapred_alert_hub_rss.xml")
     url_cap = "https://cap-sources.s3.amazonaws.com/cl-senapred-es/2015-04-03-13-07-14.xml"
     cliente = ClienteFalso({senapred.URL_ALERT_HUB: rss, url_cap: fx("senapred_alert_hub_cap_ejemplo.xml")})
-    f = senapred.FuenteSenapred(cliente=cliente)
+    f = senapred.FuenteSenapred(cliente=cliente, url_feed=senapred.URL_ALERT_HUB)
     assert f.consultar().alertas == []
     assert [u for u, _ in cliente.pedidos] == [senapred.URL_ALERT_HUB]   # entradas viejas: ni se piden
     # Aunque se amplíe la ventana, el CAP de ejemplo (status Test, remitente ajeno) se descarta.
-    f = senapred.FuenteSenapred(cliente=cliente, ventana=timedelta(days=365 * 20))
+    f = senapred.FuenteSenapred(cliente=cliente, url_feed=senapred.URL_ALERT_HUB, ventana=timedelta(days=365 * 20))
     assert f.consultar().alertas == []
-    f = senapred.FuenteSenapred(cliente=cliente, ventana=timedelta(days=365 * 20), incluir_pruebas=True)
+    f = senapred.FuenteSenapred(cliente=cliente, url_feed=senapred.URL_ALERT_HUB, ventana=timedelta(days=365 * 20),
+                                incluir_pruebas=True)
     assert f.consultar().alertas == []   # remitente no es SENAPRED
 
 

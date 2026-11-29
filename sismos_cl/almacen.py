@@ -22,12 +22,13 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 
 from sismos_cl.correlacion import DESCARTADO, Clave, clave, confirmacion
+from sismos_cl.focos import FUENTES_FOCOS
 from sismos_cl.modelos import Alerta, EstadoAlerta, Reporte
 from sismos_cl.reglas import Decision, EstadoAviso
 
@@ -140,6 +141,20 @@ CREATE TABLE IF NOT EXISTS alertas (
     UNIQUE (fuente, identificador)
 );
 CREATE INDEX IF NOT EXISTS ix_alertas_emitida ON alertas (emitida);
+
+-- Foco satelital (FIRMS) confirmado por un incendio oficial (ver focos.py).
+CREATE TABLE IF NOT EXISTS enlaces_focos (
+    foco_fuente        TEXT NOT NULL,
+    foco               TEXT NOT NULL,      -- identificador del foco
+    incendio_fuente    TEXT NOT NULL,
+    incendio           TEXT NOT NULL,      -- identificador del incendio oficial
+    incendio_titulo    TEXT,
+    distancia_km       REAL,
+    primera_deteccion  TEXT,               -- primera detección satelital del foco
+    creado_en          TEXT NOT NULL,
+    PRIMARY KEY (foco_fuente, foco)
+);
+CREATE INDEX IF NOT EXISTS ix_enlaces_focos_incendio ON enlaces_focos (incendio_fuente, incendio);
 
 CREATE TABLE IF NOT EXISTS salud_fuentes (
     fuente               TEXT PRIMARY KEY,
@@ -631,6 +646,64 @@ class Sesion:
         return _alerta_dict(self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
                                            (a.fuente, a.identificador)).fetchone())
 
+    def alerta(self, fuente: str, identificador: str) -> dict | None:
+        fila = self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
+                              (fuente, identificador)).fetchone()
+        return _alerta_dict(fila) if fila is not None else None
+
+    def reescribir_extra(self, fuente: str, identificador: str, extra: dict, ahora: datetime) -> dict | None:
+        """Reemplaza el ``extra`` de una alerta guardada. Devuelve la fila si cambió."""
+        texto = json.dumps(extra, ensure_ascii=False, default=str, sort_keys=True)
+        cursor = self.c.execute(
+            "UPDATE alertas SET extra=?, modificada_en=? WHERE fuente=? AND identificador=? AND extra != ?",
+            (texto, iso(ahora), fuente, identificador, texto))
+        return self.alerta(fuente, identificador) if cursor.rowcount else None
+
+    # --- Enlaces foco satelital <-> incendio oficial ----------------------------
+
+    def enlace_de_foco(self, fuente: str, foco: str) -> dict | None:
+        fila = self.c.execute("SELECT * FROM enlaces_focos WHERE foco_fuente=? AND foco=?",
+                              (fuente, foco)).fetchone()
+        return dict(fila) if fila is not None else None
+
+    def enlaces_de_incendio(self, fuente: str, incendio: str) -> list[dict]:
+        """Focos enlazados al incendio, sin los grupos absorbidos por otro."""
+        return [dict(f) for f in self.c.execute(
+            """SELECT e.* FROM enlaces_focos e LEFT JOIN alertas a
+               ON a.fuente = e.foco_fuente AND a.identificador = e.foco
+               WHERE e.incendio_fuente=? AND e.incendio=? AND a.reemplazada_por IS NULL
+               ORDER BY e.foco""", (fuente, incendio))]
+
+    def guardar_enlace(self, foco_fuente: str, foco: str, incendio_fuente: str, incendio: str,
+                       titulo: str | None, distancia: float | None, primera_deteccion: datetime | None,
+                       ahora: datetime) -> None:
+        """Enlaza un foco con un incendio oficial (si el foco ya tenía uno, se conserva)."""
+        self.c.execute(
+            """INSERT OR IGNORE INTO enlaces_focos (foco_fuente, foco, incendio_fuente, incendio,
+               incendio_titulo, distancia_km, primera_deteccion, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (foco_fuente, foco, incendio_fuente, incendio, titulo, distancia, iso(primera_deteccion), iso(ahora)))
+
+    def incendios_entre(self, desde: datetime, hasta: datetime, focos: bool,
+                        sin_enlace: bool = False) -> list[dict]:
+        """Candidatos para enlazar. ``focos=False``: incendios que no son focos
+        satelitales con ``emitida`` en [desde, hasta]. ``focos=True``: focos
+        (no absorbidos) vistos en algún momento de [desde, hasta] (por
+        ``emitida`` y ``vigente_hasta``); con ``sin_enlace``, solo los que aún
+        no están enlazados."""
+        marcas = ",".join("?" * len(FUENTES_FOCOS))
+        fuentes = tuple(sorted(FUENTES_FOCOS))
+        if not focos:
+            sql = (f"SELECT * FROM alertas WHERE tipo='incendio' AND fuente NOT IN ({marcas}) "
+                   "AND emitida >= ? AND emitida <= ? ORDER BY emitida")
+            return [_alerta_dict(f) for f in self.c.execute(sql, (*fuentes, iso(desde), iso(hasta)))]
+        sql = (f"SELECT * FROM alertas a WHERE tipo='incendio' AND fuente IN ({marcas}) "
+               "AND reemplazada_por IS NULL AND emitida <= ? AND COALESCE(vigente_hasta, emitida) >= ?")
+        if sin_enlace:
+            sql += (" AND NOT EXISTS (SELECT 1 FROM enlaces_focos e"
+                    " WHERE e.foco_fuente = a.fuente AND e.foco = a.identificador)")
+        return [_alerta_dict(f) for f in self.c.execute(sql + " ORDER BY emitida",
+                                                        (*fuentes, iso(hasta), iso(desde)))]
+
     # --- Salud y meta --------------------------------------------------------
 
     def guardar_estado_fuente(self, e: EstadoFuente) -> None:
@@ -799,14 +872,19 @@ class Almacen:
             return cursor.rowcount == 1
 
     def alertas(self, solo_vigentes: bool = False, ahora: datetime | None = None,
-                limite: int = 200) -> list[dict]:
-        sql = "SELECT * FROM alertas"
+                limite: int = 200, fuentes: Sequence[str] | None = None) -> list[dict]:
+        """``fuentes``: solo las de esas fuentes (p. ej. ``("senapred", "senapred_eventos")``)."""
+        condiciones: list[str] = []
         parametros: list = []
         if solo_vigentes:
             ahora = ahora or datetime.now(timezone.utc)
-            sql += (" WHERE estado != 'cancelada' AND reemplazada_por IS NULL"
-                    " AND (vigente_hasta IS NULL OR vigente_hasta > ?)")
+            condiciones.append("estado != 'cancelada' AND reemplazada_por IS NULL"
+                               " AND (vigente_hasta IS NULL OR vigente_hasta > ?)")
             parametros.append(iso(ahora))
+        if fuentes:
+            condiciones.append(f"fuente IN ({','.join('?' * len(fuentes))})")
+            parametros.extend(fuentes)
+        sql = "SELECT * FROM alertas" + (" WHERE " + " AND ".join(condiciones) if condiciones else "")
         sql += " ORDER BY emitida DESC LIMIT ?"
         parametros.append(limite)
         with self._conexion() as c:
@@ -830,6 +908,11 @@ class Almacen:
                 "avisos": c.execute("DELETE FROM avisos WHERE creado_en < ?", (limite_avisos,)).rowcount,
                 "alertas": c.execute("DELETE FROM alertas WHERE emitida < ?", (limite_avisos,)).rowcount,
             }
+            c.execute(
+                """DELETE FROM enlaces_focos WHERE
+                   NOT EXISTS (SELECT 1 FROM alertas a WHERE a.fuente = foco_fuente AND a.identificador = foco)
+                   OR NOT EXISTS (SELECT 1 FROM alertas a
+                                  WHERE a.fuente = incendio_fuente AND a.identificador = incendio)""")
             borrados["eventos"] = c.execute(
                 """DELETE FROM eventos WHERE hora < ?
                    AND id NOT IN (SELECT evento FROM reportes WHERE evento IS NOT NULL)

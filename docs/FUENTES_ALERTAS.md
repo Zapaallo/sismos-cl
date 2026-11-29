@@ -13,8 +13,17 @@ genérico (`sismos-cl/0.1`). Este documento separa lo **verificado** de lo
 | PTWC (NOAA) | `sismos_cl/fuentes/ptwc.py` | Atom + CAP 1.2 + JSON | **Funciona** |
 | SENAPRED (CAP) | `sismos_cl/fuentes/senapred.py` | CAP vía WMO Alert Hub | Canal registrado, **sin publicar** |
 | SENAPRED (Telegram) | `sismos_cl/fuentes/senapred_telegram.py` | HTML de `t.me/s/SenapredChile` (texto libre) | **Funciona** (heurístico) |
+| SENAPRED (eventos) | `sismos_cl/fuentes/senapred_eventos.py` | GraphQL `eventosByDate` de senapred.cl/eventos (API no documentada) | **Funciona** (28-nov-2026) |
 | DMC (meteorología) | `sismos_cl/fuentes/dmc.py` | RSS + CAP 1.2 | **Funciona** |
 | SHOA / SNAM | `sismos_cl/fuentes/shoa.py` | HTML de `snamchile.cl` | **Funciona solo desde Chile** (403 desde el extranjero) |
+| DGA (crecidas) | `sismos_cl/fuentes/dga.py` | ArcGIS `DGA/ALERTAS` MapServer | **Funciona** (29-nov-2026) |
+| DIRECTEMAR (marino) | `sismos_cl/fuentes/directemar.py` | Avisos `.txt` de la Armada | **Funciona** (29-nov-2026) |
+| airechile (calidad del aire) | `sismos_cl/fuentes/airechile.py` | JSON de `airechile.mma.gob.cl` | **Funciona** (29-nov-2026; estacional) |
+| SEC (cortes de luz) | `sismos_cl/fuentes/sec.py` | JSON (POST) de `apps.sec.cl` | **Funciona** (29-nov-2026; por umbral) |
+
+El catálogo completo de organismos chilenos que emiten alertas (y los que aún
+no tienen canal legible por máquina) está en
+[CATALOGO_ALERTAS.md](CATALOGO_ALERTAS.md).
 
 Todas salvo PTWC son **opcionales**: no están en las fuentes por defecto y se
 activan con `Config(fuentes=(...))` o `SISMOS_FUENTES`.
@@ -103,13 +112,13 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
   - Ciclo de vida: `msgType` y `references`. Además, un titular con "se cancela" o "cancelación" pasa a `CANCELADA`.
 - **Incierto:** como no existen CAP reales de SENAPRED, el mapeo se probó con **CAP sintéticos** (`tests/fixtures/alertas/senapred_cap_sintetico_*.xml`). Habrá que ajustarlo cuando haya muestras reales.
 
-### 2.2 senapred.cl/alertas: API privada, no se usa
+### 2.2 senapred.cl/alertas: API no documentada, fuente `senapred` (opcional)
 
-**Verificado.**
+**Verificado el 28-nov-2026.**
 
 - `https://senapred.cl/alertas/` es una aplicación React. El HTML no trae contenido, así que no hay HTML que parsear.
-- El código de la página consulta una API **GraphQL de AWS AppSync** (`*.appsync-api.us-east-1.amazonaws.com/graphql`, operaciones `alertasByDate`, `getAlerta`, `regionesByCodigo`...). La autenticación es AWS IAM con identidades anónimas de Cognito, o usuarios Cognito para el personal.
-- Técnicamente el navegador accede sin cuenta, pero **no es una API pública documentada**: exige firmar peticiones con credenciales temporales de AWS y puede cambiar sin aviso. **No se consultó** y no se implementa sin autorización expresa de SENAPRED. Sería el canal más completo (alertas con regiones, provincias y comunas), por eso conviene pedir acceso (ver el borrador más abajo).
+- El código de la página consulta una API **GraphQL de AWS AppSync** (`*.appsync-api.us-east-1.amazonaws.com/graphql`, operaciones `alertasByDate`, `getAlerta`, `regionesByCodigo`...). Los visitantes anónimos usan AWS IAM con identidades de invitado de Cognito; el personal usa usuarios Cognito. No hay clave de API ni suscripciones GraphQL.
+- La fuente `senapred` (`sismos_cl/fuentes/senapred.py`) hace lo mismo que el navegador: credenciales de invitado, firma SigV4 y `alertasByDate`. **No es una API pública documentada**: puede cambiar sin aviso y SENAPRED no publica condiciones de uso. Por eso no está entre las fuentes por omisión, y conviene pedir un canal oficial (ver el borrador más abajo). `/eventos` usa la misma API (§2.5).
 
 ### 2.3 WordPress de senapred.cl
 
@@ -149,7 +158,23 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
   - La vista web solo trae los últimos mensajes. Tras un corte largo se pueden perder mensajes intermedios.
 - Intervalo sugerido: 120 s.
 
-### 2.5 Otros
+### 2.5 Eventos de senapred.cl/eventos: `senapred_eventos`
+
+**Verificado en vivo el 28-nov-2026.**
+
+- **Canal:** la misma API GraphQL de AppSync que la web de alertas (identidad anónima de Cognito y firma SigV4, reutilizadas de `senapred.py`), operación `eventosByDate` con el filtro de la web (`isDeleted = false`, `isActive = true`, `isPrincipal = true`). Es una **API no documentada**: puede cambiar sin aviso, por eso la fuente es opcional.
+- **Contenido:** informes de emergencias en curso (sismos percibidos, incendios estructurales, accidentes, remociones en masa, inundaciones...). Sin nivel de alerta, sin coordenadas y sin enlace a las alertas.
+- **Versiones:** cada actualización inserta un registro nuevo (otro `id`) con el mismo `urlAccess` y `parentId` = `id` anterior; la primera versión trae `parentId = "parent"`. Por eso `identificador` = `urlAccess`, y `extra` guarda `id_senapred` y `version_anterior`.
+- **Paginación:** DynamoDB corta cada página a ~1 MB leído **antes** del filtro, así que puede llegar una página vacía con `nextToken`. Se sigue hasta `max_paginas` (10); una paginación cortada no cuenta ausencias.
+- **Mapeo:**
+  - `tipo` según `variableInformate.nombre` (o `metaData.nombreVariable`) y el título: incendio → `INCENDIO`; inundaciones/anegamientos, nevazón y títulos meteorológicos (lluvia, viento, temporal, calor...) → `METEOROLOGICA`; tsunami → `TSUNAMI`; evacuación → `EVACUACION`; el resto (Sismo, Deslizamientos, Otros, accidentes) → `EMERGENCIA`. El nombre crudo queda en `extra["tipo_evento"]`.
+  - `nivel` = `None`.
+  - `estado`: `VIGENTE` en la primera versión, `ACTUALIZACION` en las siguientes, `CANCELADA` si el título dice "cierre de evento" (`motivo_baja = "cierre"`) o si un evento seguido falta en 2 consultas completas seguidas dentro de la ventana (`motivo_baja = "ausente"`). Lo que sale de la ventana se olvida sin cancelar.
+  - `areas`: regiones y comunas por nombre desde `metaData` (texto separado por comas) o, si faltan, desde el título sin paréntesis ("comuna de Colina").
+  - `url` = `https://senapred.cl/evento/{urlAccess}`; `emitida` = `fechaHora` (hora de Chile con desfase y fracción rara, `...25.2525-03:00`) en UTC.
+- Ventana: 7 días. Intervalo: 300 s (mínimo 60 s).
+
+### 2.6 Otros
 
 - **Otras redes sociales** (X, canal de WhatsApp): no hay acceso legible por máquina sin las API (de pago o restringidas) de cada plataforma. No se usan.
 - **ArcGIS:** no se encontró ningún servicio REST público de SENAPRED con alertas vigentes. **Incierto:** podría existir en visores no indexados.
@@ -213,9 +238,131 @@ los celulares). Lo que publique esta biblioteca es un aviso complementario.
 
 ---
 
+## 5. DGA: alertas de crecida (`dga`)
+
+**Verificado el 29-nov-2026.** Fuente `dga` (`sismos_cl/fuentes/dga.py`).
+
+- Capa ArcGIS pública (solo GET, sin clave):
+  `https://rest-sit.mop.gob.cl/arcgis/rest/services/DGA/ALERTAS/MapServer/0/query`.
+- ~1034 estaciones fluviométricas. Nivel en `mod_indale`: 0 sin alerta, 1
+  **Azul**, 2 **Amarilla**, 3 **Roja**; `mod_valor` es la medición y
+  `mod_alerta` el umbral. Solo se emiten las estaciones con nivel ≥ 1.
+- Los nombres de campo vienen con prefijo (`SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_*`,
+  `...TG_RED_HIDROMETEO.*`); la fuente compara por el sufijo tras el último
+  punto, así resiste un cambio de prefijo.
+- Hay dos lecturas por estación: se deduplica por `CODBNA` quedándose con la
+  más reciente. `identificador = dga-<CODBNA>`.
+- **Paginación**: el servidor ignora `resultOffset`/`resultRecordCount` y no
+  admite `orderBy`, así que se piden los `OBJECTID` (`returnIdsOnly=true`) y se
+  consultan por ventanas de rango `OBJECTID>=a AND OBJECTID<=b` de ≤1000. Con
+  offset se perderían ~24 filas de las 1024.
+- **Horas**: `mod_fechra` (epoch ms) se trata como hora de Chile guardada como
+  UTC, igual que CONAF (`local_a_utc`). **Sin confirmar** por la DGA; hay un
+  comentario en el código.
+- `tipo = meteorologica`, `estado = vigente` (el feed no cancela: cuando el río
+  normaliza, la estación desaparece y el almacén la cancela por ausencia, como
+  CONAF). `areas` = círculo de 5 km en el punto más comuna/región resueltas con
+  `division.comuna_de`. Al momento de la prueba: 17 alertas.
+- Sin términos de uso publicados. Se cita «DGA - Dirección General de Aguas,
+  Ministerio de Obras Públicas». `mod_valor` sin unidad declarada (probablemente
+  metros): la descripción muestra el número sin afirmar la unidad.
+
+## 6. DIRECTEMAR: avisos meteorológicos marinos (`directemar`)
+
+**Verificado el 29-nov-2026.** Fuente `directemar`
+(`sismos_cl/fuentes/directemar.py`). Servicio Meteorológico de la Armada.
+
+- Tres archivos de texto (codificación latin-1), ámbito nacional:
+  `http://web.directemar.cl/met/jturno/avisos/{especial,maltiempo,temporal}.txt`
+  (Aviso Especial de Condiciones Meteorológicas, de Mal Tiempo y de Temporal).
+- Secciones fijas `A.-`/`B.-`/`C.-`. Se extrae el titular y, de la frase
+  «VÁLIDO DESDE … HORA LOCAL (… UTC) HASTA …», la vigencia. Las fechas no
+  traen año: se toma del reloj con corrección de ±1 año en el cambio de
+  diciembre a enero (`shortcut:` en el código).
+- Sin aviso: «SIN AVISOS VIGENTES / NO CURRENT WARNINGS» (se detecta con
+  tolerancia a errores de tipeo como «VIGENTEGS», BOM y mayúsculas) → no emite.
+- `identificador = directemar-<tipo>` (el archivo), para que el boletín nuevo
+  reemplace al anterior en el almacén. El número de boletín y un hash del texto
+  van en `extra`. `tipo = meteorologica`.
+- Ciclo de vida mínimo en memoria por archivo: `vigente` mientras hay aviso;
+  cuando un archivo que estaba activo muestra el centinela, se emite
+  `cancelada`. Un fallo de red no cancela. Si fallan los tres archivos:
+  `FuenteNoDisponible`; si falla uno, se omite y siguen los otros.
+- **Áreas**: los avisos nombran zonas marítimas («ARCHIPIÉLAGO JUAN FERNÁNDEZ»,
+  «GOLFO DE PENAS»), no comunas: la zona va en `Area.descripcion` y la
+  relevancia por punto **no** las cruza (son mar afuera).
+- `robots.txt` permite el acceso. Se cita «Servicio Meteorológico de la Armada
+  de Chile / DIRECTEMAR». El archivo `marejadas.txt` por centro zonal está
+  abandonado; las marejadas van por la página HTML (ver CATALOGO_ALERTAS.md §3).
+
+## 7. MMA airechile: episodios de calidad del aire (`airechile`)
+
+**Verificado el 29-nov-2026.** Fuente `airechile`
+(`sismos_cl/fuentes/airechile.py`). Ministerio del Medio Ambiente, Gestión de
+Episodios Críticos.
+
+- `GET https://airechile.mma.gob.cl/api/v1/comunas` (JSON, sin clave). Un
+  objeto `data` con `fecha` ("22 de junio, 2021") y `comunas[]` con `comuna`,
+  `condicion`, `extra`, `url`.
+- `condicion`: "", `bueno`, `regular`, `alerta`, `preemergencia`, `emergencia`.
+  **Solo se emiten los episodios ≥ `alerta`**; "bueno"/"regular"/vacío son aire
+  normal, no advertencia. Fuera de temporada (abril a septiembre) devuelve todo
+  vacío: 0 alertas, no es error.
+- `identificador = airechile-<comuna>-<AAAA-MM-DD>`: son declaraciones diarias,
+  así que un día nuevo es una alerta nueva (el día anterior se cancela por
+  ausencia). `tipo = meteorologica`, `nivel = condicion`.
+- `emitida` = `data.fecha` (meses en español) a las 00:00 de Chile en UTC.
+- `areas`: la zona es un nombre (sin coordenadas). Se resuelve la región con
+  `regiones_en` y, si no, con `geometria_comuna(comuna).region`; las etiquetas
+  raras ("Valle Central") quedan sin región, con el nombre crudo en `comunas` y
+  `extra.zona`. Así la relevancia por comuna/región funciona.
+- Citar «Ministerio del Medio Ambiente - Gestión de Episodios Críticos».
+
+## 8. SEC: cortes de energía (`sec`)
+
+**Verificado el 29-nov-2026.** Fuente `sec` (`sismos_cl/fuentes/sec.py`).
+Superintendencia de Electricidad y Combustibles, «Interrupciones en Línea».
+
+- API de la web pública (POST, `apps.sec.cl/INTONLINEv1/ClientesAfectados`):
+  `Get` (serie horaria nacional de 7 días), `GetPorFecha` (clientes por
+  región/comuna de una hora) y `GetClientesNacional` (total país, para %).
+- Flujo: se toma la última hora con datos de `Get` (nunca una hora futura, con
+  tolerancia de reloj), se piden sus comunas con `GetPorFecha`, se suman por
+  región.
+- **Es una alerta agregada por umbral**: una alerta `vigente` por **región**
+  cuyo total de clientes sin suministro supera `min_clientes_region` (20 000 por
+  omisión, configurable). No una por corte ni por comuna. `nivel` = `mayor`
+  (≥ 50 000) o `menor`. `tipo = emergencia`.
+- `identificador = sec-<region>`: estable; la alerta se actualiza mientras el
+  corte crece o baja y se cancela por ausencia cuando la región baja del umbral.
+- `emitida` = la hora del dato (Chile) en UTC. `areas`: región + comunas
+  afectadas (por nombre; ordenadas por clientes). `extra` trae el detalle por
+  comuna, el total nacional y el porcentaje.
+- Hoy ninguna región llegó al umbral (máximo Metropolitana, 14 362): 0 alertas,
+  correcto. Citar «SEC - Superintendencia de Electricidad y Combustibles». Sin
+  términos de uso publicados; API no documentada.
+
+---
+
 ## Pruebas
 
 - `tests/test_fuentes_alertas.py` y `tests/test_fuentes_alertas_bordes.py`: 50 pruebas, sin red, con un cliente HTTP falso que también simula respuestas 304, cortes de red y secuencias de respuestas.
+- `tests/test_senapred_eventos.py`: eventos de SENAPRED con una muestra real recortada (`senapred_web_eventos.json`, 28-nov-2026) y un Cognito/AppSync falso: mapeo, tipos, versiones, página vacía con `nextToken`, cancelación por ausencia, ventana y errores GraphQL.
+- `tests/test_dga.py`: crecidas de la DGA con una muestra real recortada
+  (`dga_alertas.json`): desprefijado de campos, deduplicación por `CODBNA`,
+  mapeo de niveles, salto del nivel 0, área con comuna/región, paginación por
+  rangos de `OBJECTID` y estructura inválida → `FuenteNoDisponible`.
+- `tests/test_directemar.py`: avisos marinos con fixtures latin-1: titular y
+  vigencia, centinela «sin avisos» (con la variante mal escrita y BOM),
+  cancelación al limpiarse, decodificación de acentos, un archivo caído sin
+  tumbar a los otros, y todos caídos → `FuenteNoDisponible`.
+- `tests/test_airechile.py`: episodios de calidad del aire con una muestra de
+  invierno: umbral (solo ≥ alerta), mapeo de nivel, fecha en español a UTC,
+  resolución de región por nombre, etiqueta sin región, y JSON inválido →
+  `FuenteNoDisponible`.
+- `tests/test_sec.py`: cortes de la SEC con muestras reales (POST): suma por
+  región, umbral, elección de la última hora con datos, hora local a UTC,
+  `identificador` por región y POST no-200 → `FuenteNoDisponible`.
 - `tests/test_fuentes_alertas_chile.py`: SHOA/SNAM y Telegram de SENAPRED. Cubre el parseo de la portada y del detalle, el mapeo de niveles, la caché de detalles, el 403, el HTML cambiado o sin tabla, el filtro de posts educativos, los hashtags de comunas, la cancelación y el ciclo de vida en el almacén.
 - Los casos borde cubren:
   - XML con DTD tras relleno o en UTF-16, y XML demasiado grande.

@@ -1,7 +1,8 @@
 """Transporte HTTP mínimo, solo con la biblioteca estándar.
 
-Las fuentes reciben un ``ClienteHttp`` (o cualquier objeto con el mismo método
-``get``), así las pruebas inyectan un cliente falso y nunca tocan la red.
+Las fuentes reciben un ``ClienteHttp`` (o cualquier objeto con los mismos
+métodos ``get`` / ``post``), así las pruebas inyectan un cliente falso y nunca
+tocan la red.
 
 ``CacheCondicional`` guarda por URL el ETag / Last-Modified y el valor ya
 procesado de la última respuesta, para pedir con ``If-None-Match`` /
@@ -41,9 +42,13 @@ class Respuesta:
 class Cliente(Protocol):
     def get(self, url: str, cabeceras: dict[str, str] | None = None) -> Respuesta: ...
 
+    # Solo lo usan las fuentes que consultan una API por POST (p. ej. SENAPRED
+    # web); los clientes falsos de las demás pruebas pueden no implementarlo.
+    def post(self, url: str, cuerpo: bytes, cabeceras: dict[str, str] | None = None) -> Respuesta: ...
+
 
 class ClienteHttp:
-    """GET con urllib. Devuelve cualquier estado HTTP como ``Respuesta``
+    """GET/POST con urllib. Devuelve cualquier estado HTTP como ``Respuesta``
     (incluidos 304 y 4xx/5xx); solo los errores de red lanzan
     ``FuenteNoDisponible``."""
 
@@ -54,19 +59,27 @@ class ClienteHttp:
         self.max_bytes = max_bytes
 
     def get(self, url: str, cabeceras: dict[str, str] | None = None) -> Respuesta:
-        pedido = urllib.request.Request(url, method="GET", headers={
+        return self._pedir("GET", url, None, cabeceras)
+
+    def post(self, url: str, cuerpo: bytes, cabeceras: dict[str, str] | None = None) -> Respuesta:
+        return self._pedir("POST", url, cuerpo, cabeceras)
+
+    def _pedir(self, metodo: str, url: str, cuerpo: bytes | None,
+               cabeceras: dict[str, str] | None) -> Respuesta:
+        pedido = urllib.request.Request(url, data=cuerpo, method=metodo, headers={
             "User-Agent": self.user_agent, "Accept-Encoding": "identity", **(cabeceras or {}),
         })
         try:
             with urllib.request.urlopen(pedido, timeout=self.timeout_s) as r:
-                cuerpo = r.read(self.max_bytes + 1)
-                if len(cuerpo) > self.max_bytes:
+                datos = r.read(self.max_bytes + 1)
+                if len(datos) > self.max_bytes:
                     raise FuenteNoDisponible(f"respuesta demasiado grande: {url}")
-                return Respuesta(r.status, cuerpo, {k.lower(): v for k, v in r.headers.items()})
+                return Respuesta(r.status, datos, {k.lower(): v for k, v in r.headers.items()})
         except urllib.error.HTTPError as e:
             # 304 y los códigos de error llegan como excepción en urllib.
-            cuerpo = e.read() if e.fp else b""
-            return Respuesta(e.code, cuerpo, {k.lower(): v for k, v in (e.headers or {}).items()})
+            datos = e.read(self.max_bytes + 1) if e.fp else b""
+            return Respuesta(e.code, datos[:self.max_bytes],
+                             {k.lower(): v for k, v in (e.headers or {}).items()})
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
             raise FuenteNoDisponible(f"sin conexión con {url}: {e}") from e
 

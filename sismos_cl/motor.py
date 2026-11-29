@@ -39,7 +39,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 
-from sismos_cl import correlacion, reglas
+from sismos_cl import correlacion, focos, reglas
 from sismos_cl.almacen import (
     TIPO_ACTUALIZACION,
     TIPO_NUEVO,
@@ -76,9 +76,14 @@ FUENTES_DISPONIBLES: dict[str, tuple[str, str]] = {
     "dmc": ("sismos_cl.fuentes.dmc", "FuenteDmc"),
     "senapred": ("sismos_cl.fuentes.senapred", "FuenteSenapred"),
     "senapred_telegram": ("sismos_cl.fuentes.senapred_telegram", "FuenteSenapredTelegram"),
+    "senapred_eventos": ("sismos_cl.fuentes.senapred_eventos", "FuenteSenapredEventos"),
     "conaf": ("sismos_cl.fuentes.conaf", "FuenteCONAF"),
     "firms": ("sismos_cl.fuentes.firms", "FuenteFIRMS"),
     "shoa": ("sismos_cl.fuentes.shoa", "FuenteShoa"),
+    "dga": ("sismos_cl.fuentes.dga", "FuenteDga"),
+    "directemar": ("sismos_cl.fuentes.directemar", "FuenteDirectemar"),
+    "airechile": ("sismos_cl.fuentes.airechile", "FuenteAireChile"),
+    "sec": ("sismos_cl.fuentes.sec", "FuenteSec"),
 }
 
 
@@ -172,6 +177,7 @@ class Motor:
                 raise ValueError("region_guardado: se espera lat_min,lat_max,lng_min,lng_max")
             self._region_guardado = Region(bbox=self.config.region_guardado)
         self.parametros = self.config.correlacion()
+        self.parametros_focos = self.config.focos()
         self.fuentes = list(fuentes) if fuentes is not None else fuentes_por_defecto(self.config)
         nombres = [f.nombre for f in self.fuentes]
         if len(set(nombres)) != len(nombres):
@@ -356,9 +362,13 @@ class Motor:
                         fuente.nombre, presentes, desde, self.config.ausencias_para_retirar,
                         piso + MARGEN_PISO_RETIRO if piso is not None else None)
                 for a in res.alertas:
-                    fila = s.guardar_alerta(a, ahora)
+                    # Focos satelitales <-> incendios oficiales: los enlaces ya
+                    # conocidos se añaden antes de comparar; los nuevos se
+                    # buscan solo si la alerta es nueva o cambió.
+                    fila = s.guardar_alerta(focos.preparar(s, a), ahora)
                     if fila is not None:
                         salida.alertas.append(fila)
+                        salida.alertas += focos.enlazar(s, fila, self.parametros_focos, ahora)
 
             estados = {**self.estados, **nuevos_estados}
             tocados, retractados = self._reagrupar(s, list(dict.fromkeys(semillas)), eventos_extra, ahora)
@@ -370,6 +380,9 @@ class Motor:
                 salida.avisos += self._reevaluar_recientes(s, puntos, ahora, set(tocados))
             for e in nuevos_estados.values():
                 s.guardar_estado_fuente(e)
+        # Una alerta reescrita al enlazarla sale una vez, en su última versión.
+        ultimas = {(a["fuente"], a["identificador"]): a for a in salida.alertas}
+        salida.alertas = list(ultimas.values())
         # Confirmada la transacción, el estado en memoria refleja lo guardado.
         self.estados.update(nuevos_estados)
         self._firma_puntos = firma

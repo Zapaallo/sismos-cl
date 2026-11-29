@@ -17,9 +17,9 @@ mediciones se hicieron con GET de solo lectura y un User-Agent genérico.
 **Recomendación**: CONAF como fuente principal del estado oficial (es casi
 en tiempo real: 5 minutos) y FIRMS como complemento de detección temprana,
 siempre marcado «foco satelital (no confirmado)» y con
-`nivel="preliminar"`. Que una alerta de FIRMS no lleve a ninguna acción por sí
-sola: sirve para mirar con atención una zona hasta que CONAF o SENAPRED
-confirmen.
+`nivel="preliminar"`. Una alerta de FIRMS nunca notifica por sí sola
+(ver «Focos preliminares y confirmación por CONAF»): sirve para mirar con
+atención una zona hasta que CONAF o SENAPRED confirmen.
 
 ## 1. CONAF
 
@@ -185,7 +185,53 @@ datos de ese satélite). La fuente sigue con los otros sensores si uno falla.
   `vigente_hasta` = última detección + 24 h.
 - `extra`: `n_focos`, `n_pasadas`, `sensores`, `satelites`,
   `confianza_max`, `frp_max_mw`, `frp_total_mw`, `primera_deteccion`,
-  `ultima_deteccion`, `lat`, `lng`.
+  `ultima_deteccion`, `lat`, `lng`, `estado_foco` (`"preliminar"` o
+  `"confirmado"`, ver abajo).
+
+### Focos preliminares y confirmación por CONAF
+
+Un foco FIRMS es **información preliminar**: se muestra (mapa, lista) pero
+**nunca notifica**. Lo que avisa es el incendio oficial. El motor
+(`sismos_cl.focos`, llamado al guardar cada alerta) enlaza un foco con un
+incendio oficial (CONAF, o cualquier alerta `incendio` que no sea un foco y no
+traiga `extra.confirmado == false`) cuando:
+
+- la distancia entre sus áreas (centro a centro menos los dos radios) es
+  `<= SISMOS_FOCOS_DISTANCIA_KM` (**3 km**: el píxel VIIRS mide 375 m y el de
+  MODIS 1 km, y CONAF publica el punto de inicio, no el perímetro), y
+- el foco se vio (de su primera a su última detección) dentro de la ventana
+  `[inicio oficial - SISMOS_FOCOS_VENTANA_ANTES_H, inicio +
+  SISMOS_FOCOS_VENTANA_DESPUES_H]` (**24 h antes, 6 h después**: el satélite
+  puede ver el fuego antes de que CONAF lo registre, y FIRMS publica con ~3 h
+  de retraso).
+
+Al enlazar:
+
+- el incendio oficial lleva `extra["focos_satelitales"]`:
+  `{"ids": ["firms-..."], "cantidad": 1, "primera_deteccion": "<ISO UTC>",
+  "fuente": "firms"}` (la primera detección satelital de todos sus focos);
+- cada foco lleva `extra["confirmado_por"]`:
+  `{"fuente": "conaf", "identificador": "conaf-123", "titulo": "...",
+  "distancia_km": 0.8}`, `extra["estado_foco"] = "confirmado"` y
+  `extra["confirmado"] = True`. Sigue siendo de la fuente `firms` (mismo
+  `identificador`, `nivel` y `titulo`).
+
+Funciona en ambos órdenes de llegada (foco antes o después del incendio). Cada
+foco se enlaza con un solo incendio (el más cercano al momento de enlazar).
+Los enlaces se guardan en la tabla `enlaces_focos`; por eso se mantienen
+aunque FIRMS vuelva a emitir el foco (más pasadas), lo deje de emitir
+(caducó) o lo una con otro grupo (el resultante hereda el enlace por
+`referencias`), y aunque CONAF actualice el incendio. Es idempotente: si
+nada cambia, nada se reescribe ni se vuelve a difundir. Solo se buscan
+enlaces nuevos cuando una alerta es nueva o cambió (una consulta por fecha
+con índice); un foco o incendio guardado antes de esta versión se enlaza en
+su próximo cambio. La purga borra los enlaces cuyo foco o incendio ya no
+están.
+
+En lo que difunde el servicio (`docs/SERVICIO.md`), un foco tiene siempre
+`relevante: false` y `confirmada: false` (con `afectados` calculados, para el
+mapa); `preliminar: true` mientras no esté confirmado y, ya confirmado,
+`preliminar: false` y `confirmado_por` en el primer nivel.
 
 ### Términos
 
@@ -259,6 +305,7 @@ incendios hay que saber esto:
 
 ## Archivos
 
-- `sismos_cl/fuentes/conaf.py`, `sismos_cl/fuentes/firms.py`
-- `tests/test_fuentes_incendios.py`, `tests/fixtures/incendios/`
+- `sismos_cl/fuentes/conaf.py`, `sismos_cl/fuentes/firms.py`,
+  `sismos_cl/focos.py` (enlace foco ↔ incendio oficial)
+- `tests/test_fuentes_incendios.py`, `tests/test_focos.py`, `tests/fixtures/incendios/`
 - `scripts/probar_fuentes.py conaf firms`: prueba en vivo (no corre en CI).
