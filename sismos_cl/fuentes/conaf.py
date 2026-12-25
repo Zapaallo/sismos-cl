@@ -218,7 +218,7 @@ def parsear(datos) -> list[Alerta]:
     for f in features:
         try:
             alertas.append(a_alerta(f["attributes"]))
-        except (KeyError, TypeError, ValueError) as e:
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError) as e:
             ident = f.get("attributes", {}).get("id") if isinstance(f, dict) else None
             logger.warning("CONAF: registro ignorado (%s): %r", e, ident)
     if features and not alertas:

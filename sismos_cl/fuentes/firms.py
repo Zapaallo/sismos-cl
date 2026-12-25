@@ -183,7 +183,7 @@ def leer_csv(texto: str) -> list[Foco]:
                 frp_mw=float(frp) if frp not in (None, "") else None,
                 dia=(fila.get("daynight") or "").strip().upper() == "D",
             ))
-        except (KeyError, TypeError, ValueError) as e:
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError) as e:
             logger.debug("FIRMS: fila ignorada (%s): %r", e, fila)
     return focos
 

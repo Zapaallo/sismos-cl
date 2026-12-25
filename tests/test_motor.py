@@ -263,6 +263,38 @@ def test_una_fuente_caida_por_semanas_no_detiene_a_las_demas(almacen, reloj):
     assert m.estados["usgs"].ultimo_ok == reloj.ahora
 
 
+def test_datos_que_la_base_rechaza_solo_afectan_a_su_fuente(almacen, reloj):
+    sin_zona = replace(reporte("csn", "malo"), hora=datetime(2026, 1, 1))
+    mala = FuenteFalsa("csn", [reporte("csn", "antes"), sin_zona])
+    sana = FuenteFalsa("usgs", [reporte("usgs", "bueno")])
+    m = motor(almacen, [mala, sana], reloj)
+    res = m.paso()
+    assert list(res.fallidas) == ["csn"]
+    assert m.estados["csn"].fallos_consecutivos == 1 and m.estados["csn"].proximo_intento > reloj.ahora
+    assert m.estados["usgs"].ultimo_ok == reloj.ahora
+    assert [r.id_fuente for r, _ in almacen.reportes()] == ["bueno"]     # lo de csn se deshizo entero
+
+
+def test_si_falla_la_purga_igual_se_notifica(almacen, reloj, monkeypatch):
+    m = motor(almacen, [FuenteFalsa("usgs", [reporte("a")])], reloj)
+    recibidos = []
+    m.suscribir_avisos(recibidos.append)
+    monkeypatch.setattr(almacen, "purgar", lambda *_: 1 / 0)
+    assert len(m.paso().avisos) == len(recibidos)
+    assert m.estados["usgs"].ultimo_ok == reloj.ahora
+
+
+def test_tsunami_sin_caducidad_vence_a_las_24_h(almacen, reloj):
+    a = Alerta("ptwc", "t1", TipoAlerta.TSUNAMI, EstadoAlerta.VIGENTE, "Threat", AHORA)
+    with almacen.sesion() as s:
+        s.guardar_alerta(a, AHORA)
+        assert s.guardar_alerta(a, AHORA) is None
+        s.c.execute("UPDATE alertas SET vigente_hasta=NULL")             # guardada por una versión anterior
+    otro = type(almacen)(almacen.ruta)
+    assert len(otro.alertas(solo_vigentes=True, ahora=AHORA + timedelta(hours=23))) == 1
+    assert otro.alertas(solo_vigentes=True, ahora=AHORA + timedelta(hours=25)) == []
+
+
 def test_cada_fuente_con_su_intervalo(almacen, reloj):
     rapida = FuenteFalsa("csn", intervalo_s=30)
     lenta = FuenteFalsa("usgs", intervalo_s=120)

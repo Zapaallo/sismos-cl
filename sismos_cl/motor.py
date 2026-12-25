@@ -338,37 +338,23 @@ class Motor:
             semillas: list[Clave] = []
             eventos_extra: set[int] = set()
             for fuente, res in recibidos:
-                presentes: set[str] = set()
-                if res.reportes:
-                    self._sismicas.add(fuente.nombre)
-                for r in res.reportes:
-                    self._origen.setdefault(r.fuente, set()).add(fuente.nombre)
-                    presentes.add(r.id_fuente)
-                    presentes.update(r.ids_alternos)
-                    if r.magnitud < self.config.magnitud_minima and not r.eliminado:
-                        continue
-                    if self._region_guardado is not None and not self._region_guardado.contiene(r.lat, r.lng):
-                        continue
-                    cambio = s.upsert_reporte(r, ahora)
-                    if cambio.retirado and cambio.evento is not None:
-                        eventos_extra.add(cambio.evento)        # eliminado por la fuente
-                    elif cambio.cambiado:
-                        semillas.append(cambio.clave)
-                    eventos_extra |= cambio.eventos_previos
-                if res.ventana_desde is not None:
-                    desde = max(res.ventana_desde, ahora - self._ventana_reciente())
-                    piso = getattr(fuente, "magnitud_minima_feed", None)
-                    eventos_extra |= s.registrar_presencia(
-                        fuente.nombre, presentes, desde, self.config.ausencias_para_retirar,
-                        piso + MARGEN_PISO_RETIRO if piso is not None else None)
-                for a in res.alertas:
-                    fila = s.guardar_alerta(a, ahora)
-                    if fila is not None:
-                        salida.alertas.append(fila)
-                for ident in res.alertas_retiradas:
-                    fila = s.retirar_alerta(fuente.nombre, ident, ahora)
-                    if fila is not None:
-                        salida.alertas.append(fila)
+                try:
+                    with s.punto():
+                        nuevas, extra, alertas = self._guardar(s, fuente, res, ahora)
+                except Exception as e:
+                    # Datos que la base no acepta: falla esa fuente, no el paso de todas.
+                    logger.exception("sismos: no se pudo guardar lo de la fuente %s", fuente.nombre)
+                    estado = self.estados[fuente.nombre]
+                    fallos = estado.fallos_consecutivos + 1
+                    error = f"{type(e).__name__}: {e}"
+                    salida.fallidas[fuente.nombre] = error
+                    nuevos_estados[fuente.nombre] = replace(
+                        estado, ultimo_intento=ahora, ultimo_error_en=ahora, error=error, fallos_consecutivos=fallos,
+                        proximo_intento=ahora + timedelta(seconds=self.espera_tras_fallo(fuente, fallos)))
+                    continue
+                semillas += nuevas
+                eventos_extra |= extra
+                salida.alertas += alertas
 
             estados = {**self.estados, **nuevos_estados}
             tocados, retractados = self._reagrupar(s, list(dict.fromkeys(semillas)), eventos_extra, ahora)
@@ -386,9 +372,52 @@ class Motor:
 
         if self._ultima_purga is None or \
                 (ahora - self._ultima_purga).total_seconds() >= self.config.purga_cada_s:
-            self.almacen.purgar(ahora, self.config.retencion_reportes_dias, self.config.retencion_avisos_meses)
             self._ultima_purga = ahora
+            try:
+                self.almacen.purgar(ahora, self.config.retencion_reportes_dias, self.config.retencion_avisos_meses)
+            except Exception:
+                # Lo del paso ya está guardado: que falle la purga no debe impedir notificarlo.
+                logger.exception("sismos: falló la purga")
         return salida
+
+    def _guardar(self, s: Sesion, fuente: Fuente, res: Resultado,
+                 ahora: datetime) -> tuple[list[Clave], set[int], list[dict]]:
+        """Guarda lo que trajo una fuente: (reportes cambiados, eventos por revisar, alertas nuevas o cambiadas)."""
+        semillas: list[Clave] = []
+        eventos_extra: set[int] = set()
+        alertas: list[dict] = []
+        presentes: set[str] = set()
+        if res.reportes:
+            self._sismicas.add(fuente.nombre)
+        for r in res.reportes:
+            self._origen.setdefault(r.fuente, set()).add(fuente.nombre)
+            presentes.add(r.id_fuente)
+            presentes.update(r.ids_alternos)
+            if r.magnitud < self.config.magnitud_minima and not r.eliminado:
+                continue
+            if self._region_guardado is not None and not self._region_guardado.contiene(r.lat, r.lng):
+                continue
+            cambio = s.upsert_reporte(r, ahora)
+            if cambio.retirado and cambio.evento is not None:
+                eventos_extra.add(cambio.evento)        # eliminado por la fuente
+            elif cambio.cambiado:
+                semillas.append(cambio.clave)
+            eventos_extra |= cambio.eventos_previos
+        if res.ventana_desde is not None:
+            desde = max(res.ventana_desde, ahora - self._ventana_reciente())
+            piso = getattr(fuente, "magnitud_minima_feed", None)
+            eventos_extra |= s.registrar_presencia(
+                fuente.nombre, presentes, desde, self.config.ausencias_para_retirar,
+                piso + MARGEN_PISO_RETIRO if piso is not None else None)
+        for a in res.alertas:
+            fila = s.guardar_alerta(a, ahora)
+            if fila is not None:
+                alertas.append(fila)
+        for ident in res.alertas_retiradas:
+            fila = s.retirar_alerta(fuente.nombre, ident, ahora)
+            if fila is not None:
+                alertas.append(fila)
+        return semillas, eventos_extra, alertas
 
     def _ventana_reciente(self) -> timedelta:
         return timedelta(minutes=self.config.max_edad_actualizacion_min)
