@@ -141,7 +141,7 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
 | `GET /eventos/{id}` | — | El evento con `reportes` (uno por fuente) y `avisos`. 404 si no existe. |
 | `GET /avisos` | `desde_id`, `limite` (100, máx. 500), `sin_acusar` | `{"avisos": [...], "ultimo_id": N}` |
 | `POST /avisos/{id}/acuse` | cuerpo `{"por": "nombre"}` (opcional) | 200 `{"id", "acusado": true, "acusado_por", "acusado_en"}`; 404 no existe; 409 ya acusado (se conserva el primer acuse) |
-| `GET /alertas` | `vigentes` (true), `tipo` (`tsunami`, `evacuacion`, `emergencia`, `incendio`, `meteorologica`, `otra`), `limite` | `{"alertas": [...]}` |
+| `GET /alertas` | `vigentes` (true), `tipo` (`tsunami`, `evacuacion`, `emergencia`, `incendio`, `meteorologica`, `otra`), `fuente` (una o varias separadas por coma, p. ej. `senapred,senapred_eventos`), `limite` | `{"alertas": [...]}` |
 | `GET /stream` | `desde` (cursor), `token` | Server-Sent Events (abajo). |
 
 - **`/eventos`**: del más reciente al más antiguo, sin los eventos absorbidos
@@ -159,12 +159,21 @@ Todas las respuestas son JSON; las horas son ISO 8601 UTC
   consulta (la lista nunca trae avisos posteriores a él); para paginar, usar
   como `desde_id` el id del último aviso recibido, no `ultimo_id`.
 - Los ids van de 1 a 2⁶³−1; fuera de ese rango la respuesta es 422.
+- **`/alertas?fuente=`**: filtra por fuente. Para reutilizar lo que publica
+  SENAPRED: activar las fuentes (`SISMOS_FUENTES=emsc,usgs,gfz,ptwc,senapred,senapred_eventos`)
+  y consultar `GET /alertas?fuente=senapred` (alertas de senapred.cl/alertas)
+  o `?fuente=senapred_eventos` (informes de senapred.cl/eventos). Para
+  recibirlas en vez de consultar: `GET /stream` (evento `alerta`) o webhooks.
 - **`/salud`**: `estado` es `iniciando` (ninguna fuente respondió aún),
   `ok` o `degradado` (alguna fuente lleva más de 3 intervalos sin éxito).
   Los mensajes de error de las fuentes se muestran redactados (credenciales
   en la URL, *query strings*, segmentos de ruta con pinta de clave, valores de
   `SISMOS_TOKEN`/`SISMOS_WEBHOOK_SECRETO`/`SISMOS_FIRMS_MAP_KEY`). Nunca
-  incluye tokens ni secretos. `motor_activo` indica si el hilo del motor vive
+  incluye tokens ni secretos. Cada fuente trae además `frescura`
+  (`{"estado": "sin_datos"|"fresca"|"atrasada"|"vieja", "edad_s", ...}`):
+  juzga la **antigüedad** del último éxito contra el intervalo esperado de la
+  fuente (atrasada > 3×, vieja > 10×), complementando `atrasada`.
+  `motor_activo` indica si el hilo del motor vive
   (lo usa el `HEALTHCHECK` de Docker). `atribuciones` lista, sin repetir, el
   texto que se debe citar por cada fuente activa
   (`[{"fuentes": ["emsc", "emsc_ws"], "atribucion": "..."}]`), para el pie de
@@ -184,7 +193,7 @@ distancia_km, distancia_hipocentral_km, motivos, intensidad_estimada}]`),
 Campos de una alerta: `id`, `fuente`, `identificador`, `tipo`, `estado`
 (`vigente`, `actualizacion`, `cancelada`), `nivel`, `titulo`, `descripcion`,
 `emitida`, `vigente_hasta`, `referencias`, `areas`, `url`, `extra`,
-`recibida_en`, `modificada_en`, `cancelada_en`, `reemplazada_por`, más tres
+`recibida_en`, `modificada_en`, `cancelada_en`, `reemplazada_por`, más
 campos calculados por el servicio (en `GET /alertas`, el evento SSE `alerta`
 y los webhooks):
 
@@ -196,10 +205,46 @@ y los webhooks):
   `null` si coincide solo por nombre de región (o de una comuna que no está
   en los límites comunales). `motivos`: `circulo`, `poligono`,
   `region`, `comuna`. Lista vacía si no afecta a ninguno.
-- `relevante`: `afectados` no está vacío.
-- `confirmada`: `false` si la fuente la marca no confirmada
-  (`extra.confirmado == false`, p. ej. focos satelitales FIRMS); `true` en el
-  resto. Así un cliente no necesita conocer cada fuente.
+- `relevante`: `afectados` no está vacío. **Siempre `false` en un foco
+  satelital (FIRMS)**: un foco nunca es para notificar.
+- `confirmada`: `false` en un foco satelital (FIRMS, confirmado o no) y en
+  cualquier alerta que la fuente marque no confirmada
+  (`extra.confirmado == false`); `true` en el resto. Así un cliente no
+  necesita conocer cada fuente: notifica solo lo `confirmada` y `relevante`.
+- `preliminar`: `true` en un foco satelital aún no confirmado por un
+  incendio oficial; `false` en el resto.
+- `confirmado_por` (solo en focos confirmados): el incendio oficial que lo
+  confirmó, `{"fuente": "conaf", "identificador": "conaf-123", "titulo":
+  "...", "distancia_km": 0.8}` (igual que `extra.confirmado_por`).
+
+Validación del dato (señales **advisory**: marcan, no ocultan la alerta):
+
+- `geografia_valida`: `false` si la alerta nombra una región o comuna que no
+  existe en los límites oficiales (señal de que la fuente cambió o se parseó
+  mal); entonces trae `geografia` con `regiones_desconocidas` y
+  `comunas_desconocidas`. Las zonas marítimas sin región/comuna (DIRECTEMAR)
+  son válidas (no hay qué comprobar).
+- `sana`: `false` si algún valor es incoherente; entonces `sanidad` lista los
+  reparos (hora de emisión en el futuro, `vigente_hasta` anterior a `emitida`,
+  coordenada fuera de Chile, nivel desconocido para el tipo, título vacío).
+  Los reparos quedan además en el log del servicio.
+- `respaldada_por_sismo` y `respaldo_sismico` (solo en `tipo=tsunami`): si hay
+  un sismo reciente (≈ M6+ dentro de ±3 h de la emisión del aviso, cruzando el
+  catálogo de eventos del propio servicio) que respalde el aviso, con
+  `{"evento_id", "magnitud", "distancia_km", "delta_min"}`. No es una condición
+  para publicar: un aviso sin sismo correlacionado igual se entrega.
+
+Un cliente que solo quiera lo fiable puede exigir `confirmada`, `relevante`,
+`sana` y `geografia_valida`.
+
+Un incendio oficial con focos satelitales enlazados trae además
+`extra.focos_satelitales` = `{"ids": [...], "cantidad": n,
+"primera_deteccion": "<ISO UTC>", "fuente": "firms"}`: la primera detección
+satelital sirve para decir «detectado por satélite a las HH:MM». Cuando se
+enlaza un foco, el foco y el incendio se reescriben (nueva `modificada_en`) y
+salen otra vez por SSE y webhooks. Criterio y parámetros
+(`SISMOS_FOCOS_DISTANCIA_KM` 3, `SISMOS_FOCOS_VENTANA_ANTES_H` 24,
+`SISMOS_FOCOS_VENTANA_DESPUES_H` 6) en `docs/FUENTES_INCENDIOS.md`.
 
 En el evento SSE y el webhook, `afectados` se calcula con los puntos vigentes
 al registrar esa versión de la alerta (queda fijo en el registro y se repite
@@ -216,7 +261,7 @@ consultar.
  "recibida_en": "2026-01-15T18:25:03Z", "modificada_en": "2026-01-15T18:25:03Z",
  "cancelada_en": null, "reemplazada_por": null,
  "afectados": [{"punto_id": "valpo", "nombre": "Valparaíso", "distancia_km": 12.2, "motivos": ["circulo"]}],
- "relevante": true, "confirmada": true}
+ "relevante": true, "confirmada": true, "preliminar": false}
 ```
 
 ### Relevancia de alertas
@@ -253,7 +298,7 @@ Márgenes por defecto (variables `SISMOS_*`):
 | Variable | Defecto | Tipo de alerta | Por qué |
 |---|---|---|---|
 | `SISMOS_RELEVANCIA_MARGEN_INCENDIO_KM` | 15 | `incendio` confirmado (CONAF) | El frente avanza; el radio se estima desde la superficie. |
-| `SISMOS_RELEVANCIA_MARGEN_FOCO_KM` | 5 | `incendio` con `confirmado: false` (FIRMS) | Del orden del error de ubicación del píxel satelital. |
+| `SISMOS_RELEVANCIA_MARGEN_FOCO_KM` | 5 | foco satelital (FIRMS, confirmado o no) | Del orden del error de ubicación del píxel satelital. |
 | `SISMOS_RELEVANCIA_MARGEN_TSUNAMI_KM` | 0 | `tsunami` (solo con geometría) | No se sabe qué tan lejos de la costa llega. |
 | `SISMOS_RELEVANCIA_MARGEN_OTRAS_KM` | 0 | `meteorologica`, `emergencia`, `evacuacion`, `otra` | El área oficial es la que cuenta. |
 | `SISMOS_RELEVANCIA_MAX_AFECTADOS` | 20 | todas | Tope de la lista. |

@@ -10,9 +10,11 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
+from datetime import timedelta
 from typing import Any, get_type_hints
 
 from sismos_cl.correlacion import PRIORIDAD_FUENTES, ParametrosCorrelacion
+from sismos_cl.focos import ParametrosFocos
 from sismos_cl.geo import REGION_CHILE, Region
 from sismos_cl.reglas import ConfigReglas
 from sismos_cl.relevancia import ConfigRelevancia
@@ -34,8 +36,11 @@ class Config:
     # Fuentes que crea ``fuentes_por_defecto`` (ver ``motor.FUENTES_DISPONIBLES``).
     # Opcionales: "csn" (uso no académico requiere autorización escrita del
     # CSN, ver docs/FUENTES_SISMOS.md §1.4), "dmc", "senapred",
-    # "senapred_telegram" (canal oficial de Telegram, texto libre), "conaf",
-    # "firms", "shoa" (snamchile.cl; solo responde desde Chile).
+    # "senapred_telegram" (canal oficial de Telegram, texto libre),
+    # "senapred_eventos" (eventos informados de senapred.cl/eventos), "conaf",
+    # "firms", "shoa" (snamchile.cl; solo responde desde Chile), "dga"
+    # (crecidas de la DGA, ArcGIS), "directemar" (avisos marinos de la Armada),
+    # "airechile" (episodios de calidad del aire, MMA), "sec" (cortes de luz).
     fuentes: tuple[str, ...] = ("emsc", "usgs", "gfz", "ptwc")
     # Agregar "emsc_ws" (websocket de EMSC) si la biblioteca websockets está instalada.
     emsc_ws_auto: bool = True
@@ -95,6 +100,14 @@ class Config:
     relevancia_margen_otras_km: float = 0
     relevancia_max_afectados: int = 20
 
+    # --- Focos satelitales e incendios oficiales (ver ``focos.py``) ----------------
+    # Un foco FIRMS se enlaza con un incendio oficial (CONAF) si sus áreas
+    # quedan a esta distancia o menos (km, borde a borde) y el foco se vio entre
+    # ``antes`` horas antes y ``despues`` horas después del inicio oficial.
+    focos_distancia_km: float = 3
+    focos_ventana_antes_h: float = 24
+    focos_ventana_despues_h: float = 6
+
     # --- Motor ----------------------------------------------------------------
     recarga_puntos_s: float = 300
 
@@ -123,6 +136,14 @@ class Config:
             margen_otras_km=self.relevancia_margen_otras_km,
             max_afectados=self.relevancia_max_afectados,
             etiqueta_costero=self.tsunami_etiqueta,
+        )
+
+    def focos(self) -> ParametrosFocos:
+        """Criterio para enlazar focos satelitales con incendios oficiales."""
+        return ParametrosFocos(
+            distancia_km=self.focos_distancia_km,
+            antes=timedelta(hours=self.focos_ventana_antes_h),
+            despues=timedelta(hours=self.focos_ventana_despues_h),
         )
 
     def correlacion(self) -> ParametrosCorrelacion:

@@ -45,6 +45,7 @@ from sismos_cl.almacen import Almacen, iso
 from sismos_cl.reglas import PuntoInteres
 from sismos_cl.relevancia import ConfigRelevancia, con_relevancia
 from sismos_cl.servicio.registro import ENTERO_MAX, Registro, a_json, a_plano
+from sismos_cl.servicio.validar import anotar_validacion
 from sismos_cl.servicio.webhooks import ColaWebhooks
 
 logger = logging.getLogger(__name__)
@@ -232,7 +233,8 @@ class Puente:
             return ()
 
     def _preparar(self, alerta: dict, puntos: Sequence[PuntoInteres]) -> dict:
-        return a_plano(con_relevancia(alerta, puntos, self.relevancia))
+        enriquecida = con_relevancia(alerta, puntos, self.relevancia)
+        return a_plano(anotar_validacion(enriquecida, self.reloj(), self.almacen))
 
     def cursor_actual(self) -> CursorSSE:
         with self._candado:

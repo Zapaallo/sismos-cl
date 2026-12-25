@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from sismos_cl import __version__
 from sismos_cl.almacen import Almacen
 from sismos_cl.config import Config
+from sismos_cl.frescura import evaluar_frescura
 from sismos_cl.fuentes.base import Fuente
 from sismos_cl.modelos import TipoAlerta
 from sismos_cl.motor import Motor
@@ -39,6 +40,7 @@ from sismos_cl.servicio.difusion import SALUD, CursorSSE, Difusor, Mensaje, Puen
 from sismos_cl.servicio.puntos import proveedor_archivo
 from sismos_cl.servicio.redaccion import redactar
 from sismos_cl.servicio.registro import ENTERO_MAX, Registro, a_plano, codificar_cursor, decodificar_cursor
+from sismos_cl.servicio.validar import anotar_validacion
 from sismos_cl.servicio.webhooks import ColaWebhooks, Enviador, crear_enviador, leer_redes
 
 logger = logging.getLogger(__name__)
@@ -167,12 +169,17 @@ def crear_app(
 
     def salud() -> dict:
         fuentes_salud = {}
+        por_nombre = {f.nombre: f for f in motor.fuentes}
+        ahora = reloj()
         for nombre, s in motor.salud().items():
+            fuente = por_nombre.get(nombre)
             fuentes_salud[nombre] = {
                 "ultimo_ok": s["ultimo_ok"], "ultimo_intento": s["ultimo_intento"],
                 "proximo_intento": s["proximo_intento"], "atrasada": s["atrasada"],
                 "fallos_consecutivos": s["fallos_consecutivos"], "error": redactar(s["error"]),
                 "atribucion": s["atribucion"],
+                "frescura": evaluar_frescura(s["ultimo_ok"], ahora, motor.intervalo(fuente))
+                if fuente is not None else None,
             }
         if not fuentes_salud or all(f["ultimo_ok"] is None for f in fuentes_salud.values()):
             estado = "iniciando"
@@ -356,12 +363,18 @@ def crear_app(
 
     @app.get("/alertas", dependencies=[Depends(lector)])
     def get_alertas(vigentes: bool = True, tipo: TipoAlerta | None = None,
+                    fuente: str | None = Query(None, max_length=200,
+                                               description="Fuentes separadas por coma, p.ej. senapred,conaf"),
                     limite: int = Query(200, ge=1, le=1000)) -> dict:
-        alertas = almacen.alertas(solo_vigentes=vigentes, ahora=reloj(), limite=limite if tipo is None else 5000)
+        fuentes = [f.strip() for f in (fuente or "").split(",") if f.strip()]
+        alertas = almacen.alertas(solo_vigentes=vigentes, ahora=reloj(), fuentes=fuentes,
+                                  limite=limite if tipo is None else 5000)
         if tipo is not None:
             alertas = [a for a in alertas if a["tipo"] == tipo.value][:limite]
         puntos = motor.puntos   # los vigentes, sin releer el origen
-        return a_plano({"alertas": [con_relevancia(a, puntos, relevancia) for a in alertas]})
+        ahora = reloj()
+        return a_plano({"alertas": [anotar_validacion(con_relevancia(a, puntos, relevancia), ahora, almacen)
+                                    for a in alertas]})
 
     @app.get("/stream", dependencies=[Depends(lector_stream)])
     async def get_stream(request: Request, desde: str | None = Query(None, max_length=60)) -> StreamingResponse:

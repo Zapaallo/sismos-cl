@@ -51,7 +51,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sismos_cl import division
+from sismos_cl import division, focos
 from sismos_cl.fuentes.senapred import REGIONES
 from sismos_cl.geo import RADIO_TIERRA_KM, distancia_km, distancia_segmento_km, en_poligono
 from sismos_cl.modelos import Alerta
@@ -185,7 +185,7 @@ class _Poligono:
 
 def _como_dict(alerta: Alerta | Mapping[str, Any]) -> Mapping[str, Any]:
     if isinstance(alerta, Alerta):
-        return {"tipo": alerta.tipo.value, "extra": alerta.extra,
+        return {"fuente": alerta.fuente, "tipo": alerta.tipo.value, "extra": alerta.extra,
                 "areas": [dataclasses.asdict(a) for a in alerta.areas]}
     return alerta
 
@@ -216,7 +216,9 @@ def afectados_de_alerta(alerta: Alerta | Mapping[str, Any], puntos: Sequence[Pun
         return []
     d = _como_dict(alerta)
     tipo = _tipo(d)
-    margen = max(0.0, cfg.margen(tipo, es_confirmada(d)))
+    # Un foco satelital usa siempre el margen de foco (aunque esté confirmado:
+    # su área sigue siendo la del píxel, no la del incendio oficial).
+    margen = max(0.0, cfg.margen(tipo, es_confirmada(d) and not focos.es_foco(d)))
     tsunami = tipo == "tsunami"
 
     circulos: list[tuple[float, float, float]] = []
@@ -295,8 +297,22 @@ def afectados_de_alerta(alerta: Alerta | Mapping[str, Any], puntos: Sequence[Pun
 
 def con_relevancia(alerta: Mapping[str, Any], puntos: Sequence[PuntoInteres],
                    cfg: ConfigRelevancia | None = None) -> dict:
-    """Copia del dict de la alerta con ``afectados``, ``relevante`` y
-    ``confirmada`` en el primer nivel (lo que difunden SSE, webhooks y la API)."""
+    """Copia del dict de la alerta con ``afectados``, ``relevante``,
+    ``confirmada`` y ``preliminar`` en el primer nivel (lo que difunden SSE,
+    webhooks y la API).
+
+    Un foco satelital (FIRMS) nunca es para notificar: lleva ``afectados``
+    (sirve para el mapa) pero ``relevante=False`` y ``confirmada=False``.
+    Sin confirmar, ``preliminar=True``; confirmado por un incendio oficial,
+    ``preliminar=False`` y ``confirmado_por`` (el incendio oficial, que es el
+    que notifica)."""
     afectados = afectados_de_alerta(alerta, puntos, cfg)
+    if focos.es_foco(alerta):
+        por = focos.confirmado_por(alerta)
+        salida = {**alerta, "afectados": afectados, "relevante": False, "confirmada": False,
+                  "preliminar": por is None}
+        if por is not None:
+            salida["confirmado_por"] = por
+        return salida
     return {**alerta, "afectados": afectados, "relevante": bool(afectados),
-            "confirmada": es_confirmada(alerta)}
+            "confirmada": es_confirmada(alerta), "preliminar": False}

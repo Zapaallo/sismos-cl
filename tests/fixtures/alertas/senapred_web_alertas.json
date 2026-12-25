@@ -1,0 +1,178 @@
+{
+ "_nota": "Derivado de una consulta real a alertasByDate del 23-nov-2026 (alertas publicas de SENAPRED), reconstruido para pruebas: contenido recortado a 2 parrafos, segundos de fechaHora en 00 y metaData 'comunas'/'provincias' vacios (su formato real no se conoce).",
+ "data": {
+  "alertasByDate": {
+   "items": [
+    {
+     "id": "24971325-94c3-4a30-b528-7cdac161cc0a",
+     "titulo": "Monitoreo Alerta Roja para la comuna de Arauco por remoción en masa",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Regional del SENAPRED Biobío, respecto de la alta exposición y vulnerabilidad de la comunidad del sector de Villa El Mirador, en la comuna de Arauco, se informa que, la situación actual representa una amenaza para las viviendas, debido a la posibilidad de que una remoción en masa se desplace hacia dicho sector.</p><p>Cabe destacar que, el 13 de octubre de 2026 se registró la rotura del pavimento debido al desplazamiento horizontal de la ladera, lo que obligó a realizar la evacuación preventiva de 33 personas.</p>",
+     "fechaHora": "2026-10-29T13:30:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-roja-para-la-comuna-de-arauco-por-remocion-en-masa-2026-10-20-21-44-09",
+     "metaData": "{\"codigoAlertaEvento\": \"r\", \"regiones\": \"Región del Biobío\", \"nombreVariable\": \"Deslizamientos\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Deslizamientos"
+     }
+    },
+    {
+     "id": "29de25e4-fbc7-42f1-b3b8-46a2d165de0a",
+     "titulo": "Monitoreo Alerta Roja para las comunas de Paihuano, Vicuña, Ovalle, Illapel, Salamanca, Monte Patria y Río Hurtado por desborde",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Regional del SENAPRED Coquimbo, se reportan los siguientes antecedentes producto de las activaciones de quebradas y crecidas en la región:</p><p>COMUNA</p>",
+     "fechaHora": "2026-11-16T12:17:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-amarilla-para-la-comuna-de-monte-patria-por-crecida-2026-11-06-23-35-42",
+     "metaData": "{\"codigoAlertaEvento\": \"r\", \"regiones\": \"Región de Coquimbo\", \"nombreVariable\": \"Inundaciones - Anegamientos\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Inundaciones - Anegamientos"
+     }
+    },
+    {
+     "id": "cf143315-a53a-44f2-8aba-f1edbc98bea9",
+     "titulo": "Monitoreo Alerta Roja para la comuna de Alto del Carmen por desborde",
+     "contenido": "<p>1. RESUMEN DE LA SITUACIÓN:</p><p>De acuerdo con la información proporcionada por Dirección General de Aguas (DGA) se reporta que las estaciones de monitoreo mantienen el siguiente registro en sus caudales:</p>",
+     "fechaHora": "2026-11-20T19:48:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-roja-para-la-comuna-de-alto-del-carmen-por-desborde-2026-11-10-18-43-26",
+     "metaData": "{\"codigoAlertaEvento\": \"r\", \"regiones\": \"Región de Atacama\", \"nombreVariable\": \"Inundaciones - Anegamientos\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Inundaciones - Anegamientos"
+     }
+    },
+    {
+     "id": "a1cd0882-3fd9-40d4-ac84-511c93c9a571",
+     "titulo": "Monitoreo Alerta Amarilla para las comunas de Huasco, Freirina y Vallenar por crecida",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección General de Aguas (DGA) Atacama, indica por medio de sus estaciones fluviométrica, estación “Río Huasco en El Maitén” ubicada aguas arriba, y estación “Río Huasco en Santa Juana”, ubicada aguas abajo, se ha registrado un incremento en los niveles y caudales de los ríos El Carmen y Huasco, asociado a la intensificación del deshielo y la evolución reciente de los caudales en la cuenca del río Huasco, observándose una tendencia al alza.</p><p>Esta condición genera un aumento del caudal circulante hacia los sectores ubicados aguas abajo del embalse, y eventuales crecidas en el cauce del río Huasco en las comunas de Huasco, Freirina y Vallenar</p>",
+     "fechaHora": "2026-11-18T13:00:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-amarilla-para-las-comunas-de-huasco-freirina-y-vallenar-por-crecida-2026-11-14-21-37-54",
+     "metaData": "{\"codigoAlertaEvento\": \"a\", \"regiones\": \"Región de Atacama\", \"nombreVariable\": \"Inundaciones - Anegamientos\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Inundaciones - Anegamientos"
+     }
+    },
+    {
+     "id": "be5d2253-890e-45d4-80e4-fc374429a418",
+     "titulo": "Monitoreo Alerta Amarilla para la provincia de El Loa y las comunas de Antofagasta, Sierra Gorda y María Elena por calor intenso",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentra vigente el siguiente alertamiento meteorológico para la Región de Antofagasta:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T09:38:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-amarilla-para-las-comunas-de-antofagasta-sierra-gorda-y-maria-elena-por-calor-intenso-2026-11-17-19-36-44",
+     "metaData": "{\"codigoAlertaEvento\": \"a\", \"regiones\": \"Región de Antofagasta\", \"nombreVariable\": \"Ola Calor - Altas temperaturas\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Ola Calor - Altas temperaturas"
+     }
+    },
+    {
+     "id": "0b7060a8-a65d-4fc8-9403-ad49d2388cdb",
+     "titulo": "Monitoreo Alerta Amarilla para la comuna de Tierra Amarilla por crecida",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección General de Aguas (DGA), se informa que los caudales de la cuenca alta del Río Copiapó, aguas arriba del embalse Lautaro, presenta una tendencia a la estabilización, luego de la disminución registrada durante los últimos días.</p><p>Cabe señalar que, los caudales continúan elevados para la época del año, sin descartarse leves incrementos durante las próximas horas ni mayores caudales durante los próximos meses, conforme a la evolución de las condiciones hidrometeorológicas de la temporada de deshielo 2026–2027.</p>",
+     "fechaHora": "2026-11-22T12:20:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-amarilla-para-la-comuna-de-tierra-amarilla-por-crecida-2026-11-15-20-54-08",
+     "metaData": "{\"codigoAlertaEvento\": \"a\", \"regiones\": \"Región de Atacama\", \"nombreVariable\": \"Inundaciones - Anegamientos\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Inundaciones - Anegamientos"
+     }
+    },
+    {
+     "id": "6bca835a-c7d1-4eb4-a8c3-d0a7a6d80ded",
+     "titulo": "Se declara Alerta Amarilla para las provincias de San Felipe y Los Andes y las comunas de Petorca y Cabildo por calor intenso",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentra vigente el siguiente alertamiento meteorológico para la Región de Valparaíso:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T17:55:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-amarilla-para-las-provincias-de-san-felipe-y-los-andes-y-las-comunas-de-petorca-y-cabildo-por-calor-intenso-2026-11-22-17-57-09",
+     "metaData": "{\"codigoAlertaEvento\": \"a\", \"regiones\": \"Región de Valparaíso\", \"nombreVariable\": \"Ola Calor - Altas temperaturas\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Ola Calor - Altas temperaturas"
+     }
+    },
+    {
+     "id": "50d69de0-a99b-45e9-a2e1-4535a961ccf9",
+     "titulo": "Monitoreo Alerta Temprana Preventiva para las comunas de Pinto y Coihueco por actividad del Complejo Volcánico Nevados de Chillán",
+     "contenido": "<p>De acuerdo con la información proporcionada por el Observatorio Volcánico de los Andes del Sur (OVDAS) del Servicio Nacional de Geología y Minería (SERNAGEOMIN), el Complejo Volcánico Nevados de Chillán se encuentra en Estado de Actividad Volcánica EAV 3 - Erupción Menor[1].</p><p>En relación con el Reporte de Actividad Volcánica (RAV) emitido hoy jueves 19 de noviembre, se puede indicar que durante la primera quincena de noviembre, el Complejo Volcánico Nevados de Chillan mantuvo el proceso de extrusión de lava iniciado a fines de septiembre, con una colada activa que continúo avanzando (~1000 m). Del mismo modo, se observo incandescencia diurna y nocturna, además de derrumbes y colapsos en el frente de lava.</p>",
+     "fechaHora": "2026-11-19T16:51:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-las-comunas-de-pinto-y-coihueco-por-actividad-del-complejo-volcanico-nevados-de-chillan-2026-06-15-18-49-10",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Ñuble\", \"nombreVariable\": \"Actividad Volcánica\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Actividad Volcánica"
+     }
+    },
+    {
+     "id": "1d286db9-3d49-40b7-9047-5db5686ccc8e",
+     "titulo": "Monitoreo Alerta Temprana Preventiva para la Región de Los Ríos por evento zoosanitario",
+     "contenido": "<p>En atención a los antecedentes proporcionados por el Servicio Agrícola y Ganadero (SAG), se encuentran vigentes las siguientes Resoluciones Exentas en la Región de Los Ríos:</p><p>Resolución Exenta</p>",
+     "fechaHora": "2026-11-21T07:08:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-la-region-de-los-rios-por-evento-zoosanitario-2026-04-13-15-31-03",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de los Ríos\", \"nombreVariable\": \"Otros\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Otros"
+     }
+    },
+    {
+     "id": "7310ea4a-ebab-4ede-b4f4-c40f5ea2023d",
+     "titulo": "Se declara Alerta Temprana Preventiva para las comunas de La Higuera, Paihuano, Vicuña, Río Hurtado, Monte Patria, Combarbalá, Illapel y Salamanca por tormentas eléctricas",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentra vigente el siguiente alertamiento meteorológico para la Región de Coquimbo:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T13:03:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-las-comunas-de-la-higuera-paihuano-vicuna-rio-hurtado-monte-patria-combarbala-illapel-y-salamanca-por-tormentas-electricas-2026-11-22-13-04-16",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Coquimbo\", \"nombreVariable\": \"Tormentas eléctricas\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Tormentas eléctricas"
+     }
+    },
+    {
+     "id": "2215f142-1ab7-4772-b4d8-b1cd3e0082a8",
+     "titulo": "Se modifica cobertura de Alerta Temprana Preventiva para las comunas de Diego de Almagro, Copiapó, Tierra Amarilla, Alto del Carmen, Vallenar, Huasco y Freirina por viento",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentran vigentes los siguientes alertamientos meteorológicos para la Región de Atacama:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T13:16:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-las-comunas-de-diego-de-almagro-copiapo-tierra-amarilla-vallenar-y-alto-del-carmen-por-viento-2026-11-14-17-33-44",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Atacama\", \"nombreVariable\": \"Viento - Temporal viento\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Viento - Temporal viento"
+     }
+    },
+    {
+     "id": "3dd54b8d-5f93-41d2-af9c-f3e59d9a1692",
+     "titulo": "Se declara Alerta Temprana Preventiva para provincia de Parinacota y la comuna de Camarones por tormentas eléctricas",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentra vigente el siguiente alertamiento meteorológico para la Región de Arica y Parinacota:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T13:21:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-provincia-de-parinacota-y-la-comuna-de-camarones-por-tormentas-electricas-2026-11-22-13-22-34",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Arica y Parinacota\", \"nombreVariable\": \"Tormentas eléctricas\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Tormentas eléctricas"
+     }
+    },
+    {
+     "id": "eb84cd38-858d-4b41-a5ca-7ff5657ff857",
+     "titulo": "Se modifica Alerta Temprana Preventiva para la Región de Magallanes por evento meteorológico",
+     "contenido": "<p>De acuerdo con la información proporcionada por la Dirección Meteorológica de Chile (DMC), se encuentra vigente el siguiente alertamiento meteorológico para la Región de Magallanes:</p><p>Alertamiento</p>",
+     "fechaHora": "2026-11-22T20:07:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-la-region-de-magallanes-por-tormentas-electricas-2026-11-21-17-00-38",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Magallanes y de la Antártica Chilena\", \"nombreVariable\": \"Otros\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Otros"
+     }
+    },
+    {
+     "id": "4efaa7c2-5e7c-4101-abef-a25c3108f17a",
+     "titulo": "Monitoreo Alerta Temprana Preventiva para las comunas del borde costero entre las regiones de Arica y Parinacota y Biobío y la comuna de Juan Fernández por marejadas anormales",
+     "contenido": "<p>De acuerdo con la información proporcionada por las Direcciones Regionales del SENAPRED, respecto del evento de marejadas anormales, proyectado hasta hoy 23 de noviembre para las comunas del borde costero entre las regiones de Arica y Parinacota y del Biobío, además de la comuna de Juan Fernández, Región de Valparaíso, se informan las siguientes novedades:</p><p>Región de Antofagasta:</p>",
+     "fechaHora": "2026-11-23T12:58:00.000-03:00",
+     "isActive": true,
+     "urlAccess": "se-declara-alerta-temprana-preventiva-para-las-comunas-del-borde-costero-continental-entre-las-regiones-de-arica-y-parinacota-y-biobio-y-para-la-comuna-de-juan-fernandez-region-de-valparaiso-por-marejadas-anniormales-2026-11-18-15-17-52",
+     "metaData": "{\"codigoAlertaEvento\": \"v\", \"regiones\": \"Región de Tarapacá, Región de Antofagasta, Región de Atacama, Región de Coquimbo, Región de Valparaíso, Región del Maule, Región del Biobío, Región del Libertador Gral. Bernardo O'Higgins, Región de Ñuble, Región de Arica y Parinacota\", \"nombreVariable\": \"Marejadas\", \"provincias\": [], \"comunas\": [], \"nombreImg\": null}",
+     "variableRiesgo": {
+      "nombre": "Marejadas"
+     }
+    }
+   ],
+   "nextToken": null
+  }
+ }
+}

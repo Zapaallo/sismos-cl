@@ -257,6 +257,9 @@ def test_alertas_vigentes_y_por_tipo(motor, fuente, reloj):
         tsunami = c.get("/alertas", params={"tipo": "tsunami"}, headers=AUT).json()["alertas"]
         assert [a["identificador"] for a in tsunami] == ["t1"]
         assert c.get("/alertas", params={"tipo": "nada"}, headers=AUT).status_code == 422
+        por_fuente = c.get("/alertas", params={"fuente": " otra , senapred"}, headers=AUT).json()["alertas"]
+        assert {a["identificador"] for a in por_fuente} == {"t1", "i1"}
+        assert c.get("/alertas", params={"fuente": "otra"}, headers=AUT).json()["alertas"] == []
 
 
 def test_salud_abierta_y_sin_secretos(motor, fuente, reloj):

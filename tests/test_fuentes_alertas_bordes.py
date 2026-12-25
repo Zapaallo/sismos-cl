@@ -142,7 +142,7 @@ def test_cap_ilegible_se_reintenta_despues():
     }
     f = _fuente_sintetica(rutas)
     assert f.consultar().alertas == []
-    f.reintento_s = 0
+    f._cap.reintento_s = 0   # el modo CAP delega en FuenteSenapredCap
     assert len(f.consultar().alertas) == 1
 
 

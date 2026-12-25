@@ -1,0 +1,129 @@
+{
+ "_nota": "Recorte de una consulta real a eventosByDate del 28-nov-2026 (eventos publicos de senapred.cl/eventos, filtro de la web): 7 elementos, solo los campos que se piden, contenido recortado al primer parrafo y sin 'autor'.",
+ "data": {
+  "eventosByDate": {
+   "items": [
+    {
+     "id": "b5b2edb1-4e54-4aea-954b-1ad70ca20388",
+     "titulo": " Accidente de medio de transporte aéreo, comuna de Colina",
+     "contenido": "<p style=\"text-align:justify\"><span style=\"font-size: 15px;color: rgb(0, 0, 0)\">De acuerdo con la información proporcionada por la Dirección Regional Metropolitana del SENAPRED, respecto al aterrizaje forzoso de una aeronave Cessna 150L Commuter, ocurrido en la Ruta 71, cercano al aeródromo La Victoria de Chacabuco en la comuna de Colina, se informa que las 2 personas lesionadas fueron trasladadas por un helicóptero de la Fuerza Aérea de Chile (FACH) hacia el Hospital de Asistencia Publica para su atención médica.</span></p>",
+     "fechaHora": "2026-11-28T19:05:00.000-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "accidente-de-medio-de-transporte-aereo-comuna-de-colina-2026-11-28-13-17-55",
+     "parentId": "833b2efd-f218-48bc-9e6e-9c7e344e3085",
+     "createdAt": "2026-11-28T22:11:57.307Z",
+     "updatedAt": "2026-11-28T22:11:57.307Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región Metropolitana de Santiago\",\"nombreVariable\":\"Otros\",\"nombreImg\":\"otros.png\"}",
+     "variableInformate": {
+      "nombre": "Otros"
+     }
+    },
+    {
+     "id": "d040ac1a-2575-41c1-8c0f-eb244b275239",
+     "titulo": " Sismo de menor intensidad en la Región de Atacama",
+     "contenido": "<p><span style=\"font-size: 14px;color: rgb(0, 0, 0)\">Un sismo de menor intensidad se percibió a las 01:05 horas en la Región de Atacama. Las intensidades en escala de Mercalli son:</span></p>",
+     "fechaHora": "2026-11-26T01:15:31.3131-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "sismo-de-menor-intensidad-en-la-region-de-atacama-2026-11-26-01-08-46",
+     "parentId": "e2991d8c-8a15-40c0-bb90-8297973985e4",
+     "createdAt": "2026-11-26T04:17:11.737Z",
+     "updatedAt": "2026-11-26T04:17:11.737Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región de Atacama\",\"nombreVariable\":\"Sismo\",\"nombreImg\":\"sismo.png\"}",
+     "variableInformate": {
+      "nombre": "Sismo"
+     }
+    },
+    {
+     "id": "bd2ffba4-db18-44e6-bfff-210f19bdf21e",
+     "titulo": "Monitoreo por evento meteorológico en las regiones de Atacama y Coquimbo",
+     "contenido": "<p><span style=\"color: rgb(0, 0, 0)\">De acuerdo con la información proporcionada por las Direcciones Regionales del SENAPRED, en el contexto de las altas temperaturas y crecidas registradas en las regiones de Atacama y Coquimbo, se reportan los siguientes antecedentes y novedades:</span></p>",
+     "fechaHora": "2026-11-25T12:11:00.000-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "monitoreo-por-evento-meteorologico-altas-temperaturas-entre-las-regiones-de-tarapaca-y-metropolitana-2026-11-12-19-52-58",
+     "parentId": "b441cfa3-d3be-4acc-8fdf-44f458043727",
+     "createdAt": "2026-11-25T16:16:57.698Z",
+     "updatedAt": "2026-11-25T16:16:57.698Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región de Atacama, Región de Coquimbo\",\"nombreVariable\":\"Otros\",\"nombreImg\":\"otros.png\"}",
+     "variableInformate": {
+      "nombre": "Otros"
+     }
+    },
+    {
+     "id": "f839c2b7-5aac-45bd-acb7-7a8d91853192",
+     "titulo": "Remoción en Masa, comuna de San José de Maipo (Cierre de evento)",
+     "contenido": "<p><span style=\"color: rgb(0, 0, 0);font-size: 14px\">De acuerdo con los antecedentes proporcionados por la Dirección Regional Metropolitana del SENAPRED, en relación con los rodados y desprendimientos de material rocoso, barro y nieve entre los kilómetro 22.5 y 23 de la Ruta G-455 en la comuna de San José de Maipo, se informa que, personal de la Agrupación Especial de Montaña (AGREM) del Ejército de Chile efectuó un reconocimiento y estudio del manto nivoso entre los kilómetros 21,7 y 25 (altitudes entre 2.539 y 2.637 msnm), el cual determinó lo siguiente:</span></p>",
+     "fechaHora": "2026-11-24T20:56:36.3636-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "remocion-en-masa-comuna-san-jose-de-maipo-informacion-preliminar-2026-10-15-15-58-11",
+     "parentId": "3a24c79f-ffe5-482b-bcd6-b91868f81c4a",
+     "createdAt": "2026-11-24T23:58:17.860Z",
+     "updatedAt": "2026-11-24T23:58:17.860Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región Metropolitana de Santiago\",\"nombreVariable\":\"Deslizamientos\",\"nombreImg\":\"deslizamientos.png\"}",
+     "variableInformate": {
+      "nombre": "Deslizamientos"
+     }
+    },
+    {
+     "id": "76359b64-524b-458c-b404-09d807dfc863",
+     "titulo": "Incendio estructural, comuna de La Pintana ",
+     "contenido": "<p><span style=\"color: rgb(0, 0, 0);font-size: 14px\">De acuerdo con la información proporcionada por la Dirección Regional Metropolitana del SENAPRED, se reportan 37 personas damnificadas y 13 viviendas destruidas, producto de un incendio estructural ocurrido en calle Los Granados, comuna de La Pintana.</span></p>",
+     "fechaHora": "2026-11-21T19:25:26.2626-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "incendio-estructural-comuna-de-la-pintana-2026-11-21-19-26-17",
+     "parentId": "parent",
+     "createdAt": "2026-11-21T22:26:30.835Z",
+     "updatedAt": "2026-11-21T22:26:30.835Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región Metropolitana de Santiago\",\"nombreVariable\":\"Incendio Estructural\",\"nombreImg\":\"incendioestructural.png\"}",
+     "variableInformate": {
+      "nombre": "Incendio Estructural"
+     }
+    },
+    {
+     "id": "495092d8-515a-4f0d-9804-b63246620510",
+     "titulo": "Inundación, comuna de O'Higgins (Cierre de evento)",
+     "contenido": "<p><span style=\"color: rgb(0, 0, 0);font-size: 14px\">De acuerdo con la información proporcionada por la Dirección Regional del SENAPRED Aysén, respecto a una inundación por la crecida del Río Mosco que ocasionó el socavamiento y la destrucción parcial de un pretil en el extremo oriente de las defensas fluviales, se informa que la Dirección de Obras Hidráulicas (DOH) confirmó la erosión por deshielos, sin embargo el pretil se mantiene operativo sin registrar afectación a personas ni daño a viviendas.</span></p>",
+     "fechaHora": "2026-11-20T17:24:28.2828-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "inundacion-comuna-de-ohiggins-informacion-preliminar-2026-11-17-04-57-19",
+     "parentId": "d57f61cc-f359-4555-b883-02bf1ca559f8",
+     "createdAt": "2026-11-20T20:26:11.136Z",
+     "updatedAt": "2026-11-20T20:26:11.136Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región de Aysén del Gral. Carlos Ibañez del Campo\",\"nombreVariable\":\"Inundaciones - Anegamientos\",\"nombreImg\":\"inundaciones.png\"}",
+     "variableInformate": {
+      "nombre": "Inundaciones - Anegamientos"
+     }
+    },
+    {
+     "id": "cdf198fd-97b7-4ab9-82bb-1cc5db55ff43",
+     "titulo": "Accidente de medio de transporte terrestre, comuna de Santo Domingo (Ampliación de información)",
+     "contenido": "<p><span style=\"color: rgb(0, 0, 0);font-size: 14px\">De acuerdo con la información proporcionada por la Dirección Regional del SENAPRED Valparaíso, respecto a la colisión entre un microbús, un camión y un vehículo menor, ocurrida en el kilómetro 122,5 de la Ruta E-66, sector Atalaya de la comuna de Santo Domingo, se informa que resultaron 11 personas fallecidas y 15 lesionadas.</span></p>",
+     "fechaHora": "2026-11-07T20:21:25.2525-03:00",
+     "isActive": true,
+     "isDeleted": false,
+     "isPrincipal": true,
+     "urlAccess": "accidente-de-medio-de-transporte-terrestre-comuna-de-santo-domingo-informacion-preliminar-2026-11-07-11-12-23",
+     "parentId": "ac9a23bd-4262-4b90-afe0-bb437ea9fbc4",
+     "createdAt": "2026-11-07T23:26:50.689Z",
+     "updatedAt": "2026-11-07T23:26:50.689Z",
+     "metaData": "{\"provincias\":\"\",\"codigoAlertaEvento\":\"az\",\"comunas\":\"\",\"regiones\":\"Región de Valparaíso\",\"nombreVariable\":\"Otros\",\"nombreImg\":\"otros.png\"}",
+     "variableInformate": {
+      "nombre": "Otros"
+     }
+    }
+   ],
+   "nextToken": null
+  }
+ }
+}

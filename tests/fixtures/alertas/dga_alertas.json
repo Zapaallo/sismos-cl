@@ -1,0 +1,185 @@
+{
+ "_nota": "Respuesta real de DGA/ALERTAS/MapServer/0 (29-nov-2026), recortada a unas pocas estaciones. Los nombres de campo vienen con prefijo de esquema (p. ej. 'SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale'). La vista trae hasta dos filas por estación (sus dos últimas lecturas); aquí se conservaron ambas para 05410002-7 (newest 2.35) y 04703002-1 (newest 2.091). Para probar que una estación ya normalizada no emite alerta, 05426003-2 tiene una lectura antigua en nivel 1 y la más reciente en nivel 0. 08106001-7 es sintética, en nivel 0 (sin alerta).",
+ "displayFieldName": "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED",
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "fields": [
+  {
+   "name": "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID",
+   "type": "esriFieldTypeOID",
+   "alias": "OBJECTID"
+  },
+  {
+   "name": "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA",
+   "type": "esriFieldTypeString",
+   "alias": "CODBNA",
+   "length": 20
+  },
+  {
+   "name": "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED",
+   "type": "esriFieldTypeString",
+   "alias": "NOMBRERED",
+   "length": 254
+  },
+  {
+   "name": "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA",
+   "type": "esriFieldTypeString",
+   "alias": "CODCOMUNA",
+   "length": 5
+  },
+  {
+   "name": "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra",
+   "type": "esriFieldTypeDate",
+   "alias": "mod_fechra",
+   "length": 8
+  },
+  {
+   "name": "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale",
+   "type": "esriFieldTypeInteger",
+   "alias": "mod_indale"
+  },
+  {
+   "name": "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor",
+   "type": "esriFieldTypeDouble",
+   "alias": "mod_valor"
+  },
+  {
+   "name": "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta",
+   "type": "esriFieldTypeDouble",
+   "alias": "mod_alerta"
+  }
+ ],
+ "features": [
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3101,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "04302001-3",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio toro antes junta rio la laguna",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "04106",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795912200000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 1,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 0.56,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 0.5
+   },
+   "geometry": {
+    "x": -70.0926,
+    "y": -29.9739
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3450,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "05410002-7",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio aconcagua en chacabuquito",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "05304",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795911840000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 2,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 2.4,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 2.25
+   },
+   "geometry": {
+    "x": -70.5094,
+    "y": -32.8503
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3451,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "05410002-7",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio aconcagua en chacabuquito",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "05304",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795913640000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 2,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 2.35,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 2.25
+   },
+   "geometry": {
+    "x": -70.5094,
+    "y": -32.8503
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3302,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "04703002-1",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio choapa en cuncumen",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "04204",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795911060000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 3,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 2.112,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 1.7
+   },
+   "geometry": {
+    "x": -70.5944,
+    "y": -31.9667
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3303,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "04703002-1",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio choapa en cuncumen",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "04204",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795912860000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 3,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 2.091,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 1.7
+   },
+   "geometry": {
+    "x": -70.5944,
+    "y": -31.9667
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3550,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "05426003-2",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio aconcagua en puente colmo",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "05501",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795910400000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 1,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 2.13,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 1.8
+   },
+   "geometry": {
+    "x": -71.4417,
+    "y": -32.9225
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3551,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "05426003-2",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio aconcagua en puente colmo",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "05501",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795912200000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 0,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 1.52,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 1.8
+   },
+   "geometry": {
+    "x": -71.4417,
+    "y": -32.9225
+   }
+  },
+  {
+   "attributes": {
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.OBJECTID": 3900,
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODBNA": "08106001-7",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.NOMBRERED": "rio sin alerta de prueba",
+    "SITMOP_PROD.SITMOP_DESA.TG_RED_HIDROMETEO.CODCOMUNA": "08101",
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_fechra": 1795913000000,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_indale": 0,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_valor": 1.0,
+    "SITMOP_PROD.SDE.V_DGA_GIS_ALERTAS.mod_alerta": 2.0
+   },
+   "geometry": {
+    "x": -72.0,
+    "y": -37.0
+   }
+  }
+ ]
+}
