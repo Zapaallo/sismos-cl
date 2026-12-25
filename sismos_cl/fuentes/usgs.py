@@ -83,7 +83,7 @@ def parsear(datos: dict) -> list[Reporte]:
                 eliminado=p.get("status") == "deleted",
                 actualizado=_ms_a_utc(p["updated"]) if p.get("updated") is not None else None,
             ))
-        except (KeyError, TypeError, ValueError) as e:
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError) as e:
             ident = f.get("id") if isinstance(f, dict) else f
             logger.warning("USGS: registro ignorado (%s): %r", e, ident)
     return reportes

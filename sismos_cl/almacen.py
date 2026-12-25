@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from sismos_cl.correlacion import DESCARTADO, Clave, clave, confirmacion
 from sismos_cl.focos import FUENTES_FOCOS
-from sismos_cl.modelos import Alerta, EstadoAlerta, Reporte
+from sismos_cl.modelos import Alerta, EstadoAlerta, Reporte, TipoAlerta
 from sismos_cl.reglas import Decision, EstadoAviso
 
 TIPO_NUEVO = "nuevo"
@@ -38,6 +38,7 @@ TIPO_OMITIDO = "aviso_omitido"
 TIPO_CANCELACION = "cancelacion"
 
 DIAS_POR_MES = 30.4375
+VIGENCIA_TSUNAMI = timedelta(hours=24)   # si la fuente no trae caducidad (la misma que usa SHOA)
 
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS reportes (
@@ -193,6 +194,10 @@ def _migrar(c: sqlite3.Connection) -> None:
         existentes = {f[1] for f in c.execute(f"PRAGMA table_info({tabla})")}
         if columna not in existentes:
             c.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}")
+    # Boletines de tsunami guardados sin caducidad: quedaban vigentes para siempre.
+    c.execute("UPDATE alertas SET vigente_hasta = strftime('%Y-%m-%dT%H:%M:%f', emitida, ?) || 'Z'"
+              " WHERE tipo = 'tsunami' AND vigente_hasta IS NULL",
+              (f"+{int(VIGENCIA_TSUNAMI.total_seconds())} seconds",))
 
 
 def iso(momento: datetime | None) -> str | None:
@@ -323,6 +328,18 @@ class Sesion:
 
     def __init__(self, conexion: sqlite3.Connection):
         self.c = conexion
+
+    @contextmanager
+    def punto(self) -> Iterator[None]:
+        """Punto de guardado: si falla lo de adentro, se deshace solo eso."""
+        self.c.execute("SAVEPOINT punto")
+        try:
+            yield
+        except BaseException:
+            self.c.execute("ROLLBACK TO punto")
+            raise
+        finally:
+            self.c.execute("RELEASE punto")
 
     # --- Reportes ------------------------------------------------------------
 
@@ -604,8 +621,11 @@ class Sesion:
         ``None`` si ya estaba igual. Aplica el ciclo de vida: una cancelación
         marca canceladas las alertas que referencia; una actualización las
         marca reemplazadas."""
+        hasta = a.vigente_hasta
+        if hasta is None and a.tipo == TipoAlerta.TSUNAMI:
+            hasta = a.emitida + VIGENCIA_TSUNAMI   # PTWC no siempre trae caducidad
         valores = (a.tipo.value, a.estado.value, a.nivel, a.titulo, a.descripcion, iso(a.emitida),
-                   iso(a.vigente_hasta), json.dumps(list(a.referencias), ensure_ascii=False),
+                   iso(hasta), json.dumps(list(a.referencias), ensure_ascii=False),
                    json.dumps([asdict(x) for x in a.areas], ensure_ascii=False), a.url,
                    json.dumps(a.extra, ensure_ascii=False, default=str, sort_keys=True))
         fila = self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
@@ -645,6 +665,15 @@ class Sesion:
                 )
         return _alerta_dict(self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
                                            (a.fuente, a.identificador)).fetchone())
+
+    def retirar_alerta(self, fuente: str, identificador: str, ahora: datetime) -> dict | None:
+        """Cancela una alerta que la fuente borró; ``None`` si no estaba vigente.
+        Si la fuente la vuelve a publicar, ``guardar_alerta`` la reactiva."""
+        k = (fuente, identificador)
+        n = self.c.execute("UPDATE alertas SET estado='cancelada', nivel='retirado', modificada_en=?"
+                           " WHERE fuente=? AND identificador=? AND estado != 'cancelada'", (iso(ahora), *k)).rowcount
+        return _alerta_dict(self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
+                                           k).fetchone()) if n else None
 
     def alerta(self, fuente: str, identificador: str) -> dict | None:
         fila = self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
@@ -889,6 +918,12 @@ class Almacen:
         parametros.append(limite)
         with self._conexion() as c:
             return [_alerta_dict(f) for f in c.execute(sql, parametros)]
+
+    def identificadores_vigentes(self, fuente: str) -> list[str]:
+        with self._conexion() as c:
+            return [f["identificador"] for f in c.execute(
+                "SELECT identificador FROM alertas WHERE fuente=? AND estado != 'cancelada'"
+                " AND reemplazada_por IS NULL", (fuente,))]
 
     def estados_fuentes(self) -> dict[str, EstadoFuente]:
         with self._conexion() as c:

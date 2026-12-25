@@ -83,6 +83,7 @@ ESTADOS = {
 }
 
 MAX_PAGINAS = 20          # 20 x 1000 registros: más que una temporada completa
+AUSENCIAS_PARA_RETIRAR = 3
 MAX_IDS_RECORDADOS = 300  # para no armar un WHERE gigante
 
 
@@ -217,7 +218,7 @@ def parsear(datos) -> list[Alerta]:
     for f in features:
         try:
             alertas.append(a_alerta(f["attributes"]))
-        except (KeyError, TypeError, ValueError) as e:
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError) as e:
             ident = f.get("attributes", {}).get("id") if isinstance(f, dict) else None
             logger.warning("CONAF: registro ignorado (%s): %r", e, ident)
     if features and not alertas:
@@ -245,6 +246,13 @@ class FuenteCONAF(Fuente):
         self._cache = CacheCondicional()
         self._activos: set[int] = set()   # ids vistos sin extinguir (estado de transporte)
         self._pedidos: set[int] = set()   # ids pedidos explícitamente en la última consulta
+        self._faltas: dict[int, int] = {}   # consultas seguidas en que un id pedido no volvió
+
+    def recordar(self, identificadores: list[str]) -> None:
+        """Incendios guardados sin extinguir: el motor los pasa antes de cada consulta, así
+        se revalidan aunque haya habido un reinicio o no se haya podido guardar su cierre.
+        CONAF suele no llenar ``f_extincion``, así que la ventana no los trae."""
+        self._activos.update(int(i.removeprefix("conaf-")) for i in identificadores)
 
     def where(self, desde: datetime | None) -> str:
         corte = self.reloj() - self.ventana
@@ -273,12 +281,12 @@ class FuenteCONAF(Fuente):
             parametros["resultOffset"] = str(offset)
         return f"{self.url_capa}/query?{urllib.parse.urlencode(parametros)}"
 
-    def _pagina(self, url: str) -> tuple[list[Alerta], bool, bool]:
-        """Devuelve (alertas, sin_cambios, hay_mas)."""
+    def _pagina(self, url: str) -> tuple[list[Alerta], set[int], bool, bool]:
+        """Devuelve (alertas, ids presentes, sin_cambios, hay_mas)."""
         respuesta = self.cliente.get(url, self._cache.cabeceras(url))
         if respuesta.estado == 304 and self._cache.tiene(url):
-            alertas, hay_mas = self._cache.valor(url)
-            return list(alertas), True, hay_mas
+            alertas, ids, hay_mas = self._cache.valor(url)
+            return list(alertas), ids, True, hay_mas
         if respuesta.estado != 200:
             raise FuenteNoDisponible(f"CONAF respondió {respuesta.estado} para {url}")
         try:
@@ -287,34 +295,43 @@ class FuenteCONAF(Fuente):
             raise FuenteNoDisponible(f"CONAF: JSON ilegible: {e}") from e
         alertas = parsear(datos)
         hay_mas = bool(datos.get("exceededTransferLimit"))
-        self._cache.guardar(url, respuesta, (alertas, hay_mas))
-        return alertas, False, hay_mas
+        # También los registros que no se pudieron leer: están en la capa, no se han borrado.
+        ids = {f["attributes"].get("id") for f in datos["features"] if isinstance(f, dict) and "attributes" in f}
+        self._cache.guardar(url, respuesta, (alertas, ids, hay_mas))
+        return alertas, ids, False, hay_mas
 
     def consultar(self, desde: datetime | None = None) -> Resultado:
         where = self.where(desde)
         alertas: list[Alerta] = []
+        vistos: set[int] = set()
         urls: set[str] = set()
         sin_cambios = True
         offset = 0
         for _ in range(MAX_PAGINAS):
             url = self.url_consulta(where, offset)
             urls.add(url)
-            pagina, igual, hay_mas = self._pagina(url)
+            pagina, ids, igual, hay_mas = self._pagina(url)
             alertas.extend(pagina)
+            vistos |= ids
             sin_cambios = sin_cambios and igual
-            if not hay_mas or not pagina:
+            if not hay_mas or not ids:
                 break
-            offset += len(pagina)
+            offset += len(ids)
         else:
             logger.warning("CONAF: se cortó la paginación en %d páginas", MAX_PAGINAS)
         self._cache.conservar_solo(urls)
 
         # Sin duplicados (la paginación podría solapar si la capa cambia entre páginas).
         unicas = {a.identificador: a for a in alertas}
-        vistos = {a.extra["id_conaf"] for a in unicas.values()}
-        for id_conaf in self._pedidos - vistos:
-            # Se pidió por id y no volvió: CONAF lo borró (p. ej. un duplicado).
-            logger.warning("CONAF: el incendio %s ya no aparece en la capa", id_conaf)
+        # Pedido por id y ausente: CONAF lo borró. Para no retirar un incendio activo por
+        # pillar la capa a medio recargar, solo cuentan lecturas con contenido nuevo (no un
+        # 304), completas en una página y no vacías, y se exigen varias seguidas.
+        retirados = []
+        if vistos and not sin_cambios and len(urls) == 1:
+            self._faltas = {i: self._faltas.get(i, 0) + 1 for i in self._pedidos - vistos}
+            retirados = [i for i, n in self._faltas.items() if n >= AUSENCIAS_PARA_RETIRAR]
+        for id_conaf in retirados:
+            logger.warning("CONAF: el incendio %s ya no aparece en la capa; se retira", id_conaf)
             self._activos.discard(id_conaf)
         for a in unicas.values():
             id_conaf = a.extra["id_conaf"]
@@ -322,4 +339,5 @@ class FuenteCONAF(Fuente):
                 self._activos.discard(id_conaf)
             else:
                 self._activos.add(id_conaf)
-        return Resultado(alertas=list(unicas.values()), sin_cambios=sin_cambios)
+        return Resultado(alertas=list(unicas.values()), sin_cambios=sin_cambios,
+                         alertas_retiradas=[f"conaf-{i}" for i in retirados])

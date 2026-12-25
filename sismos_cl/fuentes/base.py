@@ -27,6 +27,8 @@ class Resultado:
     # hora >= ventana_desde. El motor lo usa para detectar reportes que la
     # fuente retiró (falsos positivos). None = no se puede saber.
     ventana_desde: datetime | None = None
+    # Identificadores de alertas que la fuente borró sin cancelarlas.
+    alertas_retiradas: list[str] = field(default_factory=list)
 
 
 class Fuente(ABC):
