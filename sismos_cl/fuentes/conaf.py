@@ -83,6 +83,7 @@ ESTADOS = {
 }
 
 MAX_PAGINAS = 20          # 20 x 1000 registros: más que una temporada completa
+AUSENCIAS_PARA_RETIRAR = 3
 MAX_IDS_RECORDADOS = 300  # para no armar un WHERE gigante
 
 
@@ -245,6 +246,12 @@ class FuenteCONAF(Fuente):
         self._cache = CacheCondicional()
         self._activos: set[int] = set()   # ids vistos sin extinguir (estado de transporte)
         self._pedidos: set[int] = set()   # ids pedidos explícitamente en la última consulta
+        self._faltas: dict[int, int] = {}   # consultas seguidas en que un id pedido no volvió
+
+    def recordar(self, identificadores: list[str]) -> None:
+        """Incendios guardados sin extinguir: se siguen pidiendo tras un reinicio.
+        CONAF suele no llenar ``f_extincion``, así que la ventana no los trae."""
+        self._activos.update(int(i.removeprefix("conaf-")) for i in identificadores)
 
     def where(self, desde: datetime | None) -> str:
         corte = self.reloj() - self.ventana
@@ -312,9 +319,13 @@ class FuenteCONAF(Fuente):
         # Sin duplicados (la paginación podría solapar si la capa cambia entre páginas).
         unicas = {a.identificador: a for a in alertas}
         vistos = {a.extra["id_conaf"] for a in unicas.values()}
-        for id_conaf in self._pedidos - vistos:
-            # Se pidió por id y no volvió: CONAF lo borró (p. ej. un duplicado).
-            logger.warning("CONAF: el incendio %s ya no aparece en la capa", id_conaf)
+        # Pedido por id y ausente: CONAF lo borró. Se exigen varias consultas, y que la
+        # capa no venga vacía, por si se la pilla a medio recargar.
+        faltan = self._pedidos - vistos if vistos else set()
+        self._faltas = {i: self._faltas.get(i, 0) + 1 for i in faltan} if vistos else self._faltas
+        retirados = [i for i, n in self._faltas.items() if n >= AUSENCIAS_PARA_RETIRAR and i in faltan]
+        for id_conaf in retirados:
+            logger.warning("CONAF: el incendio %s ya no aparece en la capa; se retira", id_conaf)
             self._activos.discard(id_conaf)
         for a in unicas.values():
             id_conaf = a.extra["id_conaf"]
@@ -322,4 +333,5 @@ class FuenteCONAF(Fuente):
                 self._activos.discard(id_conaf)
             else:
                 self._activos.add(id_conaf)
-        return Resultado(alertas=list(unicas.values()), sin_cambios=sin_cambios)
+        return Resultado(alertas=list(unicas.values()), sin_cambios=sin_cambios,
+                         alertas_retiradas=[f"conaf-{i}" for i in retirados])

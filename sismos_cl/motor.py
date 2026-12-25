@@ -186,6 +186,11 @@ class Motor:
             n: guardados.get(n) or EstadoFuente(fuente=n) for n in nombres
         }
 
+        for f in self.fuentes:
+            recordar = getattr(f, "recordar", None)
+            if callable(recordar):
+                recordar(almacen.identificadores_vigentes(f.nombre))
+
         self._origen_puntos = puntos
         self._puntos: list[PuntoInteres] = list(puntos) if not callable(puntos) else []
         self._puntos_leidos_en: datetime | None = None
@@ -268,7 +273,8 @@ class Motor:
 
     def espera_tras_fallo(self, fuente: Fuente, fallos: int) -> float:
         """Backoff exponencial: 2×, 4×, 8×... el intervalo, con tope."""
-        return min(self.intervalo(fuente) * (2 ** max(fallos, 1)), self.config.backoff_max_s)
+        # Exponente acotado: 2**1024 no cabe en un float y botaba el paso de todas las fuentes.
+        return min(self.intervalo(fuente) * (2 ** min(max(fallos, 1), 30)), self.config.backoff_max_s)
 
     def desde_para(self, estado: EstadoFuente, ahora: datetime) -> datetime | None:
         if estado.cubierto_hasta is None:
@@ -357,6 +363,10 @@ class Motor:
                         piso + MARGEN_PISO_RETIRO if piso is not None else None)
                 for a in res.alertas:
                     fila = s.guardar_alerta(a, ahora)
+                    if fila is not None:
+                        salida.alertas.append(fila)
+                for ident in res.alertas_retiradas:
+                    fila = s.retirar_alerta(fuente.nombre, ident, ahora)
                     if fila is not None:
                         salida.alertas.append(fila)
 

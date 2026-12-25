@@ -631,6 +631,15 @@ class Sesion:
         return _alerta_dict(self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
                                            (a.fuente, a.identificador)).fetchone())
 
+    def retirar_alerta(self, fuente: str, identificador: str, ahora: datetime) -> dict | None:
+        """Cancela una alerta que la fuente borró; ``None`` si no estaba vigente.
+        Si la fuente la vuelve a publicar, ``guardar_alerta`` la reactiva."""
+        k = (fuente, identificador)
+        n = self.c.execute("UPDATE alertas SET estado='cancelada', nivel='retirado', modificada_en=?"
+                           " WHERE fuente=? AND identificador=? AND estado != 'cancelada'", (iso(ahora), *k)).rowcount
+        return _alerta_dict(self.c.execute("SELECT * FROM alertas WHERE fuente=? AND identificador=?",
+                                           k).fetchone()) if n else None
+
     # --- Salud y meta --------------------------------------------------------
 
     def guardar_estado_fuente(self, e: EstadoFuente) -> None:
@@ -811,6 +820,12 @@ class Almacen:
         parametros.append(limite)
         with self._conexion() as c:
             return [_alerta_dict(f) for f in c.execute(sql, parametros)]
+
+    def identificadores_vigentes(self, fuente: str) -> list[str]:
+        with self._conexion() as c:
+            return [f["identificador"] for f in c.execute(
+                "SELECT identificador FROM alertas WHERE fuente=? AND estado != 'cancelada'"
+                " AND reemplazada_por IS NULL", (fuente,))]
 
     def estados_fuentes(self) -> dict[str, EstadoFuente]:
         with self._conexion() as c:

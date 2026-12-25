@@ -20,9 +20,11 @@ from pathlib import Path
 
 import pytest
 
+from sismos_cl.almacen import Almacen
 from sismos_cl.fuentes import conaf, firms
 from sismos_cl.fuentes.base import FuenteNoDisponible
 from sismos_cl.modelos import EstadoAlerta, TipoAlerta
+from sismos_cl.motor import Motor
 from sismos_cl.transporte import Respuesta
 
 FIX = Path(__file__).parent / "fixtures" / "incendios"
@@ -137,6 +139,50 @@ def test_conaf_consulta_where_cache_y_seguimiento():
     r3 = fuente.consultar()
     assert cliente.pedidos[2][1].get("If-None-Match") == "e1"
     assert r3.sin_cambios and len(r3.alertas) == len(r2.alertas) == 5
+
+
+def test_conaf_tras_reinicio_vuelve_a_pedir_los_incendios_guardados(tmp_path):
+    """Un incendio extinguido durante un corte largo queda fuera de la ventana:
+    si no se pide por id, sigue "en combate" para siempre."""
+    almacen = Almacen(tmp_path / "s.db")
+    cuerpo = json.loads(fx("conaf_incendios_base.json"))
+    activa = next(a for a in conaf.parsear(cuerpo) if a.estado == EstadoAlerta.VIGENTE)
+    with almacen.sesion() as s:
+        s.guardar_alerta(activa, AHORA)
+    cliente = ClienteFalso(lambda url, _: Respuesta(200, json.dumps(cuerpo).encode(), {}))
+    Motor(almacen, fuentes=[conaf.FuenteCONAF(cliente, reloj=lambda: AHORA)], reloj=lambda: AHORA).paso()
+    assert f"id IN ({activa.extra['id_conaf']})" in _where(cliente.pedidos[0][0])
+
+
+def test_conaf_incendio_borrado_de_la_capa_se_retira(tmp_path):
+    almacen = Almacen(tmp_path / "s.db")
+    completo = json.loads(fx("conaf_incendios_base.json"))
+    ident = next(a.identificador for a in conaf.parsear(completo) if a.estado == EstadoAlerta.VIGENTE)
+    sin_el = {**completo, "features": [f for f in completo["features"]
+                                      if f"conaf-{f['attributes']['id']}" != ident]}
+    vacio = {**completo, "features": []}
+    capa = [completo]
+    ahora = [AHORA]
+    cliente = ClienteFalso(lambda url, _: Respuesta(200, json.dumps(capa[0]).encode(), {}))
+    m = Motor(almacen, fuentes=[conaf.FuenteCONAF(cliente, reloj=lambda: ahora[0])], reloj=lambda: ahora[0])
+
+    def pasos(datos, n):
+        capa[0] = datos
+        salida = []
+        for _ in range(n):
+            ahora[0] += timedelta(minutes=5)
+            salida += m.paso().alertas
+        return salida
+
+    pasos(completo, 1)
+    assert pasos(vacio, 5) == []                      # capa a medio recargar: no retira nada
+    assert pasos(sin_el, 2) == []
+    [a] = pasos(sin_el, 1)
+    assert (a["identificador"], a["estado"], a["nivel"]) == (ident, "cancelada", "retirado")
+    assert ident not in almacen.identificadores_vigentes("conaf")
+    assert pasos(sin_el, 3) == []
+    [a] = pasos(completo, 1)                          # CONAF lo repuso
+    assert (a["identificador"], a["estado"]) == (ident, "vigente")
 
 
 def test_conaf_desde_antiguo_amplia_ventana():

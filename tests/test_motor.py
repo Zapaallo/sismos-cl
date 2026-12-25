@@ -251,6 +251,18 @@ def test_backoff_exponencial_con_tope(almacen, reloj):
     assert almacen.estados_fuentes()["usgs"].fallos_consecutivos == 0
 
 
+def test_una_fuente_caida_por_semanas_no_detiene_a_las_demas(almacen, reloj):
+    """2**1024 no cabe en un float: con 1023 fallos previos se caía el paso completo."""
+    caida, sana = FuenteFalsa("dmc", intervalo_s=60.0), FuenteFalsa("usgs", intervalo_s=60.0)
+    caida.caida = True
+    m = motor(almacen, [caida, sana], reloj)
+    m.estados["dmc"] = replace(m.estados["dmc"], fallos_consecutivos=1023)
+    m.paso()
+    assert m.estados["dmc"].fallos_consecutivos == 1024
+    assert m.espera_tras_fallo(caida, 10**6) == m.config.backoff_max_s
+    assert m.estados["usgs"].ultimo_ok == reloj.ahora
+
+
 def test_cada_fuente_con_su_intervalo(almacen, reloj):
     rapida = FuenteFalsa("csn", intervalo_s=30)
     lenta = FuenteFalsa("usgs", intervalo_s=120)
