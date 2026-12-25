@@ -185,6 +185,67 @@ def test_conaf_incendio_borrado_de_la_capa_se_retira(tmp_path):
     assert (a["identificador"], a["estado"]) == (ident, "vigente")
 
 
+def _seguir(tmp_path, responder):
+    """Motor con un incendio ya guardado; devuelve (paso, vigentes, id)."""
+    almacen = Almacen(tmp_path / "s.db")
+    activa = next(a for a in conaf.parsear(json.loads(fx("conaf_incendios_base.json")))
+                  if a.estado == EstadoAlerta.VIGENTE)
+    with almacen.sesion() as s:
+        s.guardar_alerta(activa, AHORA)
+    ahora = [AHORA]
+    m = Motor(almacen, fuentes=[conaf.FuenteCONAF(ClienteFalso(responder), reloj=lambda: ahora[0])],
+              reloj=lambda: ahora[0])
+
+    def paso():
+        ahora[0] += timedelta(minutes=3)
+        return m.paso()
+    return paso, lambda: almacen.identificadores_vigentes("conaf"), activa.extra["id_conaf"], almacen
+
+
+def _capa(cambiar):
+    datos = json.loads(fx("conaf_incendios_base.json"))
+    datos["features"] = [f for f in (cambiar(f) for f in datos["features"]) if f]
+    return json.dumps(datos).encode()
+
+
+def test_conaf_un_304_no_cuenta_como_otra_ausencia(tmp_path):
+    def responder(_url, cabeceras):
+        return Respuesta(304, b"", {}) if "If-None-Match" in cabeceras else Respuesta(200, parcial, {"etag": "e1"})
+
+    parcial = _capa(lambda f: f if f["attributes"]["id"] != 908986154 and f["attributes"]["id"] != 908989779 else None)
+    paso, vigentes, ident, _ = _seguir(tmp_path, responder)
+    for _ in range(8):
+        paso()
+    assert f"conaf-{ident}" in vigentes()
+
+
+def test_conaf_registro_ilegible_no_es_un_incendio_borrado(tmp_path):
+    def romper(f):
+        return {"attributes": {**f["attributes"], "lat": None}} if f["attributes"]["id"] == ident_roto[0] else f
+
+    ident_roto = [908986154]
+    paso, vigentes, ident, _ = _seguir(tmp_path, lambda *_: Respuesta(200, _capa(romper), {}))
+    ident_roto[0] = ident
+    for _ in range(5):
+        paso()
+    assert f"conaf-{ident}" in vigentes()
+
+
+def test_conaf_si_no_se_pudo_guardar_el_cierre_se_reintenta(tmp_path, monkeypatch):
+    def extinguir(f):
+        return {"attributes": {**f["attributes"], "estado": "Extinguido", "f_extincion": None}}
+
+    paso, vigentes, ident, almacen = _seguir(tmp_path, lambda url, _: Respuesta(
+        200, _capa(lambda f: extinguir(f) if f"{f['attributes']['id']}" in _where(url) else None), {}))
+    with monkeypatch.context() as mp:
+        mp.setattr(almacen, "sesion", lambda: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            paso()
+    assert f"conaf-{ident}" in vigentes()
+    paso()
+    assert vigentes() == []
+
+
 def test_conaf_desde_antiguo_amplia_ventana():
     fuente = conaf.FuenteCONAF(ClienteFalso(lambda u, c: Respuesta(200, b"")), reloj=lambda: AHORA)
     where = fuente.where(AHORA - timedelta(days=5, minutes=30))

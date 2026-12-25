@@ -186,11 +186,6 @@ class Motor:
             n: guardados.get(n) or EstadoFuente(fuente=n) for n in nombres
         }
 
-        for f in self.fuentes:
-            recordar = getattr(f, "recordar", None)
-            if callable(recordar):
-                recordar(almacen.identificadores_vigentes(f.nombre))
-
         self._origen_puntos = puntos
         self._puntos: list[PuntoInteres] = list(puntos) if not callable(puntos) else []
         self._puntos_leidos_en: datetime | None = None
@@ -314,6 +309,9 @@ class Motor:
             estado = self.estados[fuente.nombre]
             salida.consultadas.append(fuente.nombre)
             try:
+                recordar = getattr(fuente, "recordar", None)
+                if callable(recordar):
+                    recordar(self.almacen.identificadores_vigentes(fuente.nombre))
                 res = fuente.consultar(self.desde_para(estado, ahora))
             except Exception as e:
                 error = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
